@@ -143,18 +143,7 @@ export class FX {
       },
       dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
     });
-    // 수직 기둥
-    const cg = new THREE.CylinderGeometry(radius * 0.32, radius * 0.55, 4.2, 24, 1, true);
-    const cm = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.10, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-    const col = new THREE.Mesh(cg, cm);
-    col.position.copy(pos);
-    col.position.y += 2.0;
-    this.scene.add(col);
-    this.effects.push({
-      obj: col, t: 0, life: 0.6,
-      update(e) { const p = e.t / e.life; cm.opacity = (1 - p) * 0.13; col.scale.set(1 + p * 0.2, 1, 1 + p * 0.2); },
-      dispose: () => { this.scene.remove(col); cg.dispose(); cm.dispose(); },
-    });
+    // 지면 파문 + 파편만 남긴다 (과한 발광 방지)
     this.pool.burst(pos, color, 40, 10, 0.6);
   }
 

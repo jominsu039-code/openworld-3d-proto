@@ -1,14 +1,14 @@
 {
   "url": "https://jominsu039-code.github.io/openworld-3d-proto/",
-  "loadMs": 4829,
+  "loadMs": 4881,
   "timing": {
-    "build": 775,
-    "firstRender": 1067
+    "build": 792,
+    "firstRender": 1027
   },
   "setup": {
     "enemy": {
-      "x": 30.9,
-      "z": 27.4,
+      "x": 30.7,
+      "z": 26.8,
       "hp": 95
     },
     "name": "타락한 수호자"
@@ -42,7 +42,7 @@
   "boss": {
     "mode": "playing",
     "hp": 120,
-    "stamina": 71,
+    "stamina": 75,
     "state": "skill_e",
     "pos": {
       "x": 0,
@@ -54,10 +54,10 @@
     "bossAlive": true,
     "bossUnsealed": true,
     "enemies": 6,
-    "calls": 450,
-    "triangles": 277802,
-    "fps": 0.5,
-    "playTime": 1.7,
+    "calls": 451,
+    "triangles": 278056,
+    "fps": 0.4,
+    "playTime": 1.9,
     "combo": 1,
     "glb": null
   },
@@ -82,8 +82,8 @@
   "final": {
     "mode": "playing",
     "hp": 120,
-    "stamina": 82,
-    "state": "skill_e",
+    "stamina": 89,
+    "state": "idle",
     "pos": {
       "x": 0,
       "y": 16,
@@ -96,8 +96,8 @@
     "enemies": 6,
     "calls": 455,
     "triangles": 277896,
-    "fps": 0.3,
-    "playTime": 2.3,
+    "fps": 1.1,
+    "playTime": 2.5,
     "combo": 1,
     "glb": {
       "name": "sample_prop.meshopt.glb",
