@@ -60,8 +60,9 @@ function softRing() {
 }
 
 export class FX {
-  constructor(scene) {
+  constructor(scene, camera = null) {
     this.scene = scene;
+    this.camera = camera;
     this.effects = [];
     this.decals = [];
     this.trail = null;
@@ -147,86 +148,162 @@ export class FX {
     geo.setDrawRange(0, Math.max(0, (n - 1) * 6));
   }
 
-  /* 검기 초승달 — 앞날이 밝고 꼬리로 갈수록 사라짐 */
-  slashArc(pos, yaw, { radius = 3, color = 0xd8ecff, heavy = false, index = 0 } = {}) {    radius *= 0.44;
+  /* 검기 초승달 — 세 겹의 곡면 궤적 (Slash Arc Mesh) + 베기 스파크 */
+  slashArc(pos, yaw, { radius = 3, color = 0xd8ecff, heavy = false, index = 0 } = {}) {
+    radius *= 0.38;
     const group = new THREE.Group();
-    const inner = radius * (heavy ? 0.78 : 0.84);
-    const geo = new THREE.RingGeometry(inner, radius, 64, 1, -Math.PI * 0.55, Math.PI * 1.1);
-    // 정점 색 그라데이션
-    const p = geo.attributes.position;
-    const colors = new Float32Array(p.count * 3);
-    const base = new THREE.Color(color);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i);
-      const ang = Math.atan2(y, x);
-      const k = clamp((ang + Math.PI * 0.78) / (Math.PI * 1.56), 0, 1);
-      const fade = Math.pow(Math.sin(k * Math.PI), 1.3);
-      colors[i * 3] = base.r * (0.25 + fade * 0.75);
-      colors[i * 3 + 1] = base.g * (0.25 + fade * 0.8);
-      colors[i * 3 + 2] = base.b * (0.25 + fade * 0.85);
+    const layers = [];
+    const ARCS = [1.0, 1.035, 1.07];
+    for (let L = 0; L < 3; L++) {
+      const R = radius * ARCS[L];
+      const inner = R * (heavy ? 0.78 : 0.84);
+      const span = (heavy ? 1.30 : 1.02) * (1 - L * 0.02);
+      const start = heavy ? -span / 2 + 0.42 : -span / 2;
+      const geo = new THREE.RingGeometry(inner, R, 72, 3, start, span);
+      // 정점 색 — 양 끝은 사라지고 가운데가 밝은 검기
+      const p = geo.attributes.position;
+      const colors = new Float32Array(p.count * 3);
+      const base = new THREE.Color(color);
+      const white = new THREE.Color(0xffffff);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i);
+        const rr = Math.hypot(x, y);
+        const ang = Math.atan2(y, x);
+        const k = clamp((ang + span * 0.62) / (span * 1.24), 0, 1);
+        const fade = Math.pow(Math.sin(k * Math.PI), L === 2 ? 0.45 : 0.8);
+        const edge = clamp((rr - inner) / Math.max(0.001, R - inner), 0, 1);
+        const c = base.clone().lerp(white, L === 2 ? 0.55 + edge * 0.45 : edge * 0.35);
+        colors[i * 3] = c.r * (0.3 + fade * 0.7);
+        colors[i * 3 + 1] = c.g * (0.3 + fade * 0.7);
+        colors[i * 3 + 2] = c.b * (0.3 + fade * 0.7);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true, transparent: true,
+        opacity: L === 0 ? 0.30 : L === 1 ? 0.36 : 0.48,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      // 가로 베기 — 수평 검기 고리 / 내려 베기 — 카메라 평면의 세로 초승달
+      if (heavy) {
+        const roll = Math.PI * (0.5 + L * 0.03);
+        if (this.camera) {
+          m.quaternion.copy(this.camera.quaternion)
+            .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll));
+        } else {
+          m.rotation.set(0, yaw, roll);
+        }
+      } else {
+        const facing = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const up = new THREE.Vector3(0, 1, 0);
+        const b = new THREE.Matrix4().makeBasis(facing, side.multiplyScalar(index === 1 ? -1 : 1), up.clone().applyAxisAngle(facing, 0.18 + L * 0.05));
+        m.quaternion.setFromRotationMatrix(b);
+      }
+      // 플레이어 앞쪽으로 살짝 밀어 검 끝 궤적에 맞춘다
+      const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      m.position.copy(pos).addScaledVector(fwd, radius * 0.55).setY(pos.y + (heavy ? 0.12 : 0.10) + L * 0.04);
+      m.renderOrder = 7 + L;
+      group.add(m);
+      layers.push({ m, mat, geo, L });
     }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const mat = new THREE.MeshBasicMaterial({
-      map: softRing(), vertexColors: true, transparent: true, opacity: 0.36, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    const m = new THREE.Mesh(geo, mat);
-    if (heavy) {
-      m.rotation.set(0, yaw - Math.PI / 2, 0);
-      m.position.copy(pos).setY(pos.y + 0.18);
-    } else {
-      m.rotation.set(-Math.PI / 2 + 0.55, yaw - Math.PI / 2 + (index === 1 ? Math.PI : 0), 0);
-      m.rotation.order = 'YXZ';
-      m.position.copy(pos).setY(pos.y + 0.15);
-    }
-    m.renderOrder = 7;
-    group.add(m);
-
-    // 밝은 심
-    const coreGeo = new THREE.RingGeometry(radius * 0.955, radius * 0.995, 64, 1, -Math.PI * 0.52, Math.PI * 1.04);
-    const coreMat = new THREE.MeshBasicMaterial({
-      map: softRing(), color: 0xdff0ff, transparent: true, opacity: 0.26, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    core.rotation.copy(m.rotation);
-    core.rotation.order = m.rotation.order;
-    core.position.copy(m.position);
-    core.renderOrder = 8;
-    group.add(core);
-
     this.scene.add(group);
-    const life = heavy ? 0.26 : 0.18;
+    // 궤적을 따라 튀는 스파크
+    const dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    for (let s = 0; s < (heavy ? 4 : 3); s++) {
+      const a = (s / 3 - 0.5) * (heavy ? 1.3 : 0.9);
+      const p = pos.clone()
+        .addScaledVector(dir, Math.cos(a) * radius * 0.75)
+        .addScaledVector(side, Math.sin(a) * radius * 0.75);
+      p.y += (heavy ? 0.3 : 0.15) + Math.random() * 0.6;
+      this.pool.burst(p, heavy ? 0xffd9a0 : 0xcfe8ff, heavy ? 9 : 5, heavy ? 7 : 4.5, 0.26);
+    }
+    const life = heavy ? 0.3 : 0.2;
     this.effects.push({
       obj: group, t: 0, life,
       update(e) {
         const q = e.t / e.life;
-        m.scale.setScalar(0.84 + q * 0.42);
-        core.scale.setScalar(0.84 + q * 0.42);
-        mat.opacity = (1 - q) * 0.45;
-        coreMat.opacity = (1 - q) * (heavy ? 0.4 : 0.2);
+        for (const { m, mat, L } of layers) {
+          m.scale.setScalar(0.86 + q * (0.36 + L * 0.05));
+          mat.opacity = (1 - q) * (L === 0 ? 0.3 : L === 1 ? 0.38 : 0.52);
+        }
       },
       dispose: () => {
         this.scene.remove(group);
-        geo.dispose(); mat.dispose(); coreGeo.dispose(); coreMat.dispose();
+        for (const { mat, geo } of layers) { geo.dispose(); mat.dispose(); }
       },
     });
   }
 
+  /* 패링 — 황금빛 원형 파동 · 충격 별 · 카메라 펀치 */
   parryFlash(pos, yaw) {
-    const geo = new THREE.RingGeometry(0.5, 1.55, 32, 1, -0.95, 1.9);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xcfeaff, transparent: true, opacity: 1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-    const m = new THREE.Mesh(geo, mat);
-    m.position.copy(pos);
-    m.rotation.y = yaw;
-    m.rotation.x = -0.2;
-    this.scene.add(m);
+    const group = new THREE.Group();
+    const parts = [];
+    // 1) 정면으로 터지는 황금 반원 파동
+    for (const [r0, r1, op, life] of [[0.34, 0.66, 0.9, 0.32], [0.6, 0.82, 0.55, 0.40], [0.14, 0.36, 1.0, 0.2]]) {
+      const geo = new THREE.RingGeometry(r0, r1, 40, 1, -1.05, 2.1);
+      const mat = new THREE.MeshBasicMaterial({
+        color: r1 > 1 ? 0xffdf9a : 0xfff2c8, transparent: true, opacity: op,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos);
+      m.rotation.set(-0.18, yaw, 0);
+      m.rotation.order = 'YXZ';
+      m.renderOrder = 8;
+      group.add(m);
+      parts.push({ m, mat, geo, op, life });
+    }
+    // 2) 수평으로 퍼지는 금빛 고리
+    {
+      const geo = new THREE.RingGeometry(0.7, 1.0, 56);
+      const mat = new THREE.MeshBasicMaterial({
+        map: softRing(), color: 0xffca66, transparent: true, opacity: 0.9,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos).setY(pos.y - 0.25);
+      m.rotation.x = -Math.PI / 2;
+      group.add(m);
+      parts.push({ m, mat, geo, op: 0.9, life: 0.5 });
+    }
+    // 3) 충격 별 — 십자 섬광
+    {
+      const g = new THREE.PlaneGeometry(1.15, 1.15);
+      const mat = new THREE.MeshBasicMaterial({
+        map: TEX.glow, color: 0xfff0c0, transparent: true, opacity: 1,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const m = new THREE.Mesh(g, mat);
+      m.position.copy(pos);
+      m.lookAt(pos.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))));
+      group.add(m);
+      parts.push({ m, mat, geo: g, op: 1, life: 0.18, star: true });
+    }
+    this.scene.add(group);
     this.effects.push({
-      obj: m, t: 0, life: 0.36,
-      update(e) { const p = e.t / e.life; mat.opacity = (1 - p); m.scale.setScalar(1 + p * 0.9); },
-      dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
+      obj: group, t: 0, life: 0.5,
+      update(e) {
+        const q = e.t / e.life;
+        for (const P of parts) {
+          if (P.star) {
+            P.m.scale.setScalar(0.6 + q * 2.4);
+            P.mat.opacity = Math.max(0, 1 - q * 3);
+          } else {
+            P.m.scale.setScalar(1 + q * 1.15);
+            P.mat.opacity = Math.max(0, P.op * (1 - q));
+          }
+        }
+      },
+      dispose: () => {
+        this.scene.remove(group);
+        for (const P of parts) { P.geo.dispose(); P.mat.dispose(); }
+      },
     });
-    this.pool.burst(pos, 0xbfe9ff, 30, 8, 0.4);
+    this.pool.burst(pos, 0xffd27a, 26, 8, 0.4, 1.1);
+    this.pool.burst(pos, 0xfff6dc, 16, 13, 0.24, 0.6);
+    this.groundRing(pos.clone().setY(pos.y - 1.2), 1.7, 0xffc56a, 0.45);
   }
 
   shockwave(pos, radius, color = 0xa8e8d0) {
@@ -269,8 +346,8 @@ export class FX {
   }
 
   hitSpark(pos, color = 0xffe0a0, count = 14, power = 1) {
-    this.pool.burst(pos, color, count, 7 * power, 0.3);
-    this.pool.burst(pos, 0xffffff, Math.round(count * 0.4), 4 * power, 0.16);
+    this.pool.burst(pos, color, Math.round(count * 0.7), 6 * power, 0.28);
+    this.pool.burst(pos, 0xffffff, Math.round(count * 0.25), 3.4 * power, 0.15);
     const g = new THREE.RingGeometry(0.12, 0.36, 20);
     const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
     const ring = new THREE.Mesh(g, m);
@@ -279,7 +356,7 @@ export class FX {
     this.scene.add(ring);
     this.effects.push({
       obj: ring, t: 0, life: 0.2,
-      update(e) { const p = e.t / e.life; ring.scale.setScalar(1 + p * 4.5); m.opacity = (1 - p); },
+      update(e) { const p = e.t / e.life; ring.scale.setScalar(1 + p * 2.4); m.opacity = (1 - p) * 0.7; },
       dispose: () => { this.scene.remove(ring); g.dispose(); m.dispose(); },
     });
     // 파편
@@ -287,11 +364,11 @@ export class FX {
       map: TEX.glow, color, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     flash.position.copy(pos);
-    flash.scale.setScalar(0.9 * power);
+    flash.scale.setScalar(0.42 * power);
     this.scene.add(flash);
     this.effects.push({
       obj: flash, t: 0, life: 0.14,
-      update(e) { const p = e.t / e.life; flash.scale.setScalar(0.9 + p * 1.6); flash.material.opacity = (1 - p) * 0.75; },
+      update(e) { const p = e.t / e.life; flash.scale.setScalar(0.62 + p * 1.0); flash.material.opacity = (1 - p) * 0.5; },
       dispose: () => { this.scene.remove(flash); flash.material.dispose(); },
     });
   }
@@ -317,59 +394,108 @@ export class FX {
     }
   }
 
-  /* 뇌명 참 — 지그재그 번개 + 착탄 섬광 + 그을음 */
+  /* 뇌명 참 — 굵은 3D 지그재그 번개 아크 + 가지 · 착탄 충격파 */
   lightning(from, to) {
     const group = new THREE.Group();
-    const mat = new THREE.LineBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
-    const segs = 30;
-    const pts = [];
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
-      const p = new THREE.Vector3().lerpVectors(from, to, t);
-      const spread = Math.sin(t * Math.PI) * 2.2 + 0.15;
-      // 지그재그 — 계단식 오프셋
-      const jag = (i % 2 === 0 ? 1 : -1) * 0.6;
-      p.x += rnd(-1, 1) * spread + jag;
-      p.z += rnd(-1, 1) * spread - jag * 0.5;
-      pts.push(p);
-    }
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    group.add(new THREE.Line(geo, mat));
-    const g2 = new THREE.BufferGeometry().setFromPoints(pts.map((p) => p.clone().add(new THREE.Vector3(rnd(-0.1, 0.1), 0, rnd(-0.1, 0.1)))));
-    const m2 = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
-    group.add(new THREE.Line(g2, m2));
-    // 가지
-    for (let k = 0; k < 4; k++) {
-      const idx = Math.floor(rnd(5, segs - 5));
-      const start = pts[idx];
-      const dir = new THREE.Vector3(rnd(-1, 1), rnd(-0.1, 1), rnd(-1, 1)).normalize().multiplyScalar(rnd(3, 8));
-      const bp = [start, start.clone().add(dir), start.clone().add(dir.clone().multiplyScalar(1.6)).add(new THREE.Vector3(rnd(-2, 2), rnd(-1, 1), rnd(-2, 2)))];
-      group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bp), mat.clone()));
+    const mats = [];
+    const geos = [];
+    const boltMat = (color, op) => {
+      const m = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      m.userData.baseOpacity = op;
+      mats.push(m);
+      return m;
+    };
+    const jaggedPath = (a, b, segs, spread, jitter = 1) => {
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const p = new THREE.Vector3().lerpVectors(a, b, t);
+        const s2 = Math.sin(t * Math.PI) * spread + 0.12;
+        const zig = (i % 2 === 0 ? 1 : -1) * jitter * (spread * 0.42);
+        p.x += rnd(-1, 1) * s2 + zig;
+        p.z += rnd(-1, 1) * s2 - zig * 0.6;
+        pts.push(p);
+      }
+      return pts;
+    };
+    const addBolt = (pts, radius, color, opacity) => {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const g = new THREE.TubeGeometry(curve, Math.max(10, pts.length * 2), radius, 6, false);
+      const m = new THREE.Mesh(g, boltMat(color, opacity));
+      m.renderOrder = 9;
+      group.add(m);
+      geos.push(g);
+    };
+    // 본 줄기 — 굵고 푸른 심 + 주변 광
+    const main = jaggedPath(from, to, 26, 2.4, 1);
+    addBolt(main, 0.46, 0x4a8fe0, 0.12);
+    addBolt(main, 0.20, 0x9fd0ff, 0.32);
+    addBolt(main, 0.075, 0xe8f6ff, 0.55);
+    addBolt(main, 0.028, 0xffffff, 0.92);
+    // 곁가지 — 줄기에서 뻗어 나가는 잔불
+    for (let k = 0; k < 7; k++) {
+      const i0 = 3 + Math.floor(rnd(0, 18));
+      const start = main[i0].clone();
+      const dir = new THREE.Vector3(rnd(-1, 1), rnd(-0.3, 0.6), rnd(-1, 1)).normalize().multiplyScalar(rnd(2.5, 7));
+      const branch = jaggedPath(start, start.clone().add(dir), 8, 0.9, 1.6);
+      addBolt(branch, 0.045, 0xbfe2ff, 0.62);
     }
     this.scene.add(group);
-    const life = 0.46;
     this.effects.push({
-      obj: group, t: 0, life,
+      obj: group, t: 0, life: 0.42,
       update(e) {
         const p = e.t / e.life;
-        mat.opacity = Math.max(0, 1 - p * 1.5);
-        m2.opacity = Math.max(0, 1 - p * 1.3);
+        const k = Math.max(0, 1 - p * 1.6);
+        for (const m of mats) m.opacity = m.userData.baseOpacity * k;
       },
-      dispose: () => {
-        this.scene.remove(group);
-        group.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
-      },
+      dispose: () => { this.scene.remove(group); for (const g of geos) g.dispose(); for (const m of mats) m.dispose(); },
     });
-    const fm = new THREE.SpriteMaterial({ map: TEX.glow, color: 0xd6ecff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+    // 착탄 — 섬광 기둥 · 충격파 링 · 지면 균열
+    const fm = new THREE.SpriteMaterial({
+      map: TEX.glow, color: 0xd6ecff, transparent: true, opacity: 1,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
     const fl = new THREE.Sprite(fm);
-    fl.position.copy(to).setY(to.y + 1.2);
-    fl.scale.setScalar(10);
+    fl.position.copy(to).setY(to.y + 1.0);
+    fl.scale.setScalar(3.2);
     this.scene.add(fl);
     this.effects.push({
-      obj: fl, t: 0, life: 0.38,
-      update(e) { const p = e.t / e.life; fm.opacity = (1 - p); fl.scale.setScalar(10 + p * 8); },
+      obj: fl, t: 0, life: 0.30,
+      update(e) { const p = e.t / e.life; fm.opacity = 0.85 * (1 - p); fl.scale.setScalar(3.2 + p * 2.6); },
       dispose: () => { this.scene.remove(fl); fm.dispose(); },
     });
+    this.groundCracks(to, 5.2, 0x9fd8ff, 0.9);
+    this.groundRing(to.clone().setY(to.y + 0.08), 2.2, 0xcfe8ff, 0.35);
+    this.pool.burst(to.clone().setY(to.y + 0.3), 0xbfe4ff, 34, 10, 0.45, 1.4);
+  }
+
+  /* 지면 균열 — 발광하는 방사형 갈림 (검진·낙뢰의 여파) */
+  groundCracks(pos, radius = 4, color = 0xffb066, dur = 1.4) {
+    const geo = new THREE.PlaneGeometry(radius * 2, radius * 2);
+    const mat = new THREE.MeshBasicMaterial({
+      map: TEX.crack, color, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.random() * Math.PI * 2;
+    m.position.copy(pos).setY(pos.y + 0.07);
+    m.renderOrder = 3;
+    this.scene.add(m);
+    this.effects.push({
+      obj: m, t: 0, life: dur,
+      update(e) {
+        const p = e.t / e.life;
+        const grow = Math.min(1, p * 4);
+        m.scale.setScalar(0.45 + grow * 0.65);
+        mat.opacity = Math.pow(1 - p, 1.6) * 0.95;
+      },
+      dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
+    });
+    // 파편이 튀어 오르는 흙먼지
+    this.pool.burst(pos.clone().setY(pos.y + 0.2), 0x9a8567, 26, 5.5, 0.7, 1.6);
   }
 
   /* 태극 문양 (회전) */
@@ -383,21 +509,47 @@ export class FX {
     m.rotation.x = -Math.PI / 2;
     m.position.copy(pos).setY(pos.y + 0.05);
     m.renderOrder = 5;
+    mat.color.setHex(0x7ff0d0);
     this.scene.add(m);
     this.effects.push({
       obj: m, t: 0, life: 1.5,
       update(e) {
         const p = e.t / e.life;
         m.rotation.z = -p * Math.PI * 1.6;
-        m.scale.setScalar(0.35 + p * 0.9);
-        mat.opacity = Math.sin(Math.min(1, p * 1.4) * Math.PI) * 0.95;
+        m.scale.setScalar(0.35 + p * 0.6);
+        mat.opacity = Math.sin(Math.min(1, p * 1.4) * Math.PI) * 0.55;
       },
       dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
     });
   }
 
-  /* 태극 검진 — 음양 회전 + 검기 기둥 */
+  /* 태극 검진 — 음양 회전 + 룬 링 + 지면 균열 + 검기 기둥 */
   taijiBurst(pos) {
+    // 땅에서 솟는 룬 문자 고리
+    {
+      const geo = new THREE.PlaneGeometry(15, 15);
+      const mat = new THREE.MeshBasicMaterial({
+        map: TEX.runeRing, color: 0x9fffe0, transparent: true, opacity: 0.7,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.copy(pos).setY(pos.y + 0.16);
+      m.renderOrder = 4;
+      this.scene.add(m);
+      this.effects.push({
+        obj: m, t: 0, life: 0.9,
+        update(e) {
+          const p = e.t / e.life;
+          m.rotation.z = -p * 2.6;
+          m.scale.setScalar(0.5 + p * 0.85);
+          mat.opacity = Math.sin(Math.min(1, p * 1.3) * Math.PI) * 0.8;
+        },
+        dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
+      });
+    }
+    this.groundCracks(pos, 7.5, 0x8fffd0, 1.6);
+    this.groundRing(pos.clone().setY(pos.y + 0.1), 3.2, 0xbfffe8, 0.5);
     // 회전하는 음양 링 3겹
     for (let i = 0; i < 3; i++) {
       const geo = new THREE.RingGeometry(2.2 + i * 1.4, 2.7 + i * 1.4, 64);

@@ -375,6 +375,37 @@ export function makeProceduralTextures() {
     }
     TEX.taiji = toTex(c, { clamp: true });
   }
+  /* 땅갈림 — 방사형 균열 (발광 지면 균열용) */
+  {
+    const c = canvas(512), g = c.getContext('2d');
+    const r = rng(9091);
+    g.clearRect(0, 0, 512, 512);
+    g.lineCap = 'round';
+    const branch = (x, y, ang, len, w, depth) => {
+      if (depth <= 0 || len < 4) return;
+      const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+      g.strokeStyle = `rgba(255,255,255,${0.95 - depth * 0.08})`;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo((x + x2) / 2 + (r() - 0.5) * len * 0.35, (y + y2) / 2 + (r() - 0.5) * len * 0.35);
+      g.lineTo(x2, y2);
+      g.stroke();
+      branch(x2, y2, ang + (r() - 0.5) * 0.7, len * (0.55 + r() * 0.2), w * 0.7, depth - 1);
+      if (r() > 0.55) branch(x2, y2, ang + (r() - 0.5) * 1.5, len * 0.45, w * 0.55, depth - 1);
+    };
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + r() * 0.5;
+      branch(256, 256, a, 70 + r() * 60, 5 + r() * 4, 4);
+    }
+    // 중심 용융부
+    const grd = g.createRadialGradient(256, 256, 0, 256, 256, 90);
+    grd.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(256, 256, 90, 0, Math.PI * 2); g.fill();
+    TEX.crack = toTex(c, { clamp: true });
+  }
   /* 그을린 자국 */
   {
     const c = canvas(256), g = c.getContext('2d');
@@ -654,7 +685,7 @@ export function terrainMaterial() {
     uN2: { value: pick('trail').normalMap }, uN3: { value: pick('cliff').normalMap },
     uR0: { value: pick('grass').roughnessMap }, uR1: { value: pick('forest').roughnessMap },
     uR2: { value: pick('trail').roughnessMap }, uR3: { value: pick('cliff').roughnessMap },
-    uScale: { value: 0.26 },
+    uScale: { value: 0.40 },
     uMacro: { value: 0.024 },
     uTintA: { value: new THREE.Color(0x9aa873) },
     uTintB: { value: new THREE.Color(0x6f7f55) },
@@ -713,9 +744,13 @@ export function terrainMaterial() {
       c3 *= vec3(0.96, 0.99, 1.04);
       vec3 albedo = c0 * w.x + c1 * w.y + c2 * w.z + c3 * w.w;
 
-      // 큰 스케일 얼룩 — 타일 반복감 제거
+      // 큰 스케일 얼룩 — 타일 반복감 제거 + 마른 풀·흙의 색 변화
       float macro = texture2D(uD0, vWPos.xz * 0.0042).r * 0.5 + texture2D(uD3, vWPos.xz * 0.0031 + 0.4).r * 0.5;
-      albedo *= mix(0.82, 1.14, macro);
+      albedo *= mix(0.74, 1.2, macro);
+      float dry = texture2D(uD2, vWPos.xz * 0.0017 + 0.7).r;
+      albedo = mix(albedo, albedo * vec3(1.18, 1.04, 0.74), smoothstep(0.45, 0.85, dry) * 0.45);
+      float lush = texture2D(uD0, vWPos.xz * 0.0023 - 0.3).g;
+      albedo = mix(albedo, albedo * vec3(0.82, 1.12, 0.7), smoothstep(0.4, 0.8, lush) * 0.4);
       albedo = mix(albedo, albedo * uTintA, 0.2) * mix(vec3(1.0), uTintB, 0.14);
 
       vec3 n0 = texture2D(uN0, uvA).xyz * 2.0 - 1.0;
@@ -751,6 +786,41 @@ export function terrainMaterial() {
   };
   mat.customProgramCacheKey = () => 'terrain_splat_v1';
   return mat;
+}
+
+/* ── 석축: 아래로 갈수록 이끼가 스며드는 돌 (사원 기단) ── */
+export function mossStoneMaterial(name = 'stone2', opts = {}) {
+  const m = pbrMat(name, { repeat: opts.repeat ?? 4.0, color: opts.color ?? 0xb9bfc2, normalScale: 1.25, roughness: 0.94 });
+  const uMoss = { value: new THREE.Color(0x4d6636) };
+  const uMoss2 = { value: new THREE.Color(0x6b7f45) };
+  const uMossLo = { value: opts.low ?? 4.4 };
+  const uMossHi = { value: opts.high ?? 7.4 };
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uMoss = uMoss;
+    shader.uniforms.uMoss2 = uMoss2;
+    shader.uniforms.uMossLo = uMossLo;
+    shader.uniforms.uMossHi = uMossHi;
+    shader.vertexShader = 'varying vec3 vWP;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+    );
+    shader.fragmentShader = 'uniform vec3 uMoss; uniform vec3 uMoss2; uniform float uMossLo, uMossHi;\nvarying vec3 vWP;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+       // 높이에 따라 아래쪽에 이끼가 번지고, 노이즈로 얼룩진다
+       float hFac = smoothstep(uMossHi, uMossLo, vWP.y);
+       float n1 = fract(sin(dot(floor(vWP.xz * 2.3 + vWP.y * 0.7), vec2(12.9898, 78.233))) * 43758.5453);
+       float n2 = fract(sin(dot(floor(vWP.xz * 7.1 - vWP.y * 1.3), vec2(39.346, 11.135))) * 24634.6345);
+       float moss = smoothstep(0.25, 0.95, hFac * (0.55 + n1 * 0.6 + n2 * 0.28));
+       vec3 mc = mix(uMoss2, uMoss, n2);
+       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + mc * 0.9, moss * 0.62);`,
+    );
+  };
+  m.customProgramCacheKey = () => 'moss_stone_v1';
+  return m;
 }
 
 /* ── 암석: 이끼 블렌딩 + 노멀 ──────────────────────── */

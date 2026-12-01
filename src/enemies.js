@@ -13,19 +13,19 @@ const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const TAU = Math.PI * 2;
 
 const M = {
-  stone: new THREE.MeshStandardMaterial({ color: 0x7d7b74, roughness: 0.84, metalness: 0.06 }),
-  stoneDark: new THREE.MeshStandardMaterial({ color: 0x4c4a45, roughness: 0.88 }),
-  plate: new THREE.MeshStandardMaterial({ color: 0x6d747c, roughness: 0.5, metalness: 0.5 }),
-  plateDark: new THREE.MeshStandardMaterial({ color: 0x424851, roughness: 0.56, metalness: 0.55 }),
-  cloth: new THREE.MeshStandardMaterial({ color: 0x24262f, roughness: 0.96, side: THREE.DoubleSide }),
-  clothRed: new THREE.MeshStandardMaterial({ color: 0x5e211b, roughness: 0.94, side: THREE.DoubleSide }),
-  bone: new THREE.MeshStandardMaterial({ color: 0xcfc2a4, roughness: 0.78 }),
+  stone: new THREE.MeshStandardMaterial({ color: 0x93918a, roughness: 0.82, metalness: 0.08 }),
+  stoneDark: new THREE.MeshStandardMaterial({ color: 0x605d57, roughness: 0.86 }),
+  plate: new THREE.MeshStandardMaterial({ color: 0x8d949d, roughness: 0.42, metalness: 0.62 }),
+  plateDark: new THREE.MeshStandardMaterial({ color: 0x585f6a, roughness: 0.5, metalness: 0.6 }),
+  cloth: new THREE.MeshStandardMaterial({ color: 0x2e3140, roughness: 0.95, side: THREE.DoubleSide }),
+  clothRed: new THREE.MeshStandardMaterial({ color: 0x74281f, roughness: 0.93, side: THREE.DoubleSide }),
+  bone: new THREE.MeshStandardMaterial({ color: 0xd8cbb0, roughness: 0.76 }),
   metal: new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.3, metalness: 0.9 }),
   rust: new THREE.MeshStandardMaterial({ color: 0x6b4a35, roughness: 0.7, metalness: 0.4 }),
   glowRed: new THREE.MeshStandardMaterial({ color: 0x2a0b08, emissive: 0xff3b1e, emissiveIntensity: 3.4, roughness: 0.45 }),
   glowEye: new THREE.MeshStandardMaterial({ color: 0x0a0a0a, emissive: 0xff5a26, emissiveIntensity: 5.0, roughness: 0.3 }),
   glowCyan: new THREE.MeshStandardMaterial({ color: 0x061018, emissive: 0x66d8ff, emissiveIntensity: 4.6, roughness: 0.3 }),
-  gold: new THREE.MeshStandardMaterial({ color: 0x9b7b3c, roughness: 0.34, metalness: 0.85 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xc09a4c, roughness: 0.3, metalness: 0.9 }),
   boneDark: new THREE.MeshStandardMaterial({ color: 0x8d8069, roughness: 0.85 }),
 };
 
@@ -66,6 +66,25 @@ const ENEMY_TYPES = {
 };
 
 /* ── 공통 몸체 ──────────────────────────────────────── */
+/* 회전체 — (반지름, 높이) 프로필로 곡면 몸통·팔다리를 만든다 */
+function latheBody(pts, seg, mat, sx = 1, sz = 1) {
+  const v = pts.map((p) => new THREE.Vector2(Math.max(0.001, p[0]), p[1]));
+  const g = new THREE.LatheGeometry(v, seg);
+  g.scale(sx, 1, sz);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+/* 곡면 갑주 판 — 원통 일부를 잘라 겹친다 (어깨·허리·정강이) */
+function lamePlate(r, h, mat, arc = 2.2, seg = 14, thick = 0) {
+  const g = new THREE.CylinderGeometry(r, r * (1 + thick * 0.12), h, seg, 1, true, -arc / 2, arc);
+  const m = new THREE.Mesh(g, mat);
+  m.material.side = THREE.DoubleSide;
+  m.castShadow = true;
+  return m;
+}
+
 function makeFrame({ hipY = 1.02, hipR = 0.24, chestR1 = 0.36, chestR2 = 0.27, chestH = 0.72, headR = 0.19 }) {
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -73,14 +92,21 @@ function makeFrame({ hipY = 1.02, hipR = 0.24, chestR1 = 0.36, chestR2 = 0.27, c
   const hips = new THREE.Group();
   hips.position.y = hipY;
   body.add(hips);
-  hips.add(capsule(hipR, 0.14, M.plateDark));
+  // 골반 — 곡면
+  hips.add(latheBody([[hipR * 0.82, -0.13], [hipR, -0.04], [hipR * 1.02, 0.07], [hipR * 0.86, 0.16]], 16, M.plateDark, 1, 0.86));
   const torso = new THREE.Group();
   torso.position.y = 0.1;
   hips.add(torso);
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(chestR1, chestR2, chestH, 12, 4), M.stone);
-  chest.position.y = chestH * 0.5;
-  chest.castShadow = true;
+  // 흉갑 — 허리가 잘록하고 가슴이 벌어진 회전체
+  const chest = latheBody([
+    [chestR2 * 0.9, 0.0], [chestR2, chestH * 0.16], [chestR1 * 0.9, chestH * 0.46],
+    [chestR1, chestH * 0.76], [chestR1 * 0.94, chestH * 0.94], [chestR1 * 0.55, chestH * 1.02],
+  ], 18, M.stone, 1, 0.82);
   torso.add(chest);
+  // 허리 받침 갑주 (tasset)
+  const waist = lamePlate(chestR2 * 1.12, chestH * 0.2, M.plateDark, 3.4, 16);
+  waist.position.y = chestH * 0.04;
+  torso.add(waist);
   const head = new THREE.Group();
   head.position.y = chestH + 0.14;
   torso.add(head);
@@ -105,6 +131,32 @@ function makeGuardian() {
     const trim = box(0.66 - i * 0.05, 0.02, 0.06, M.gold, 0, 0.4 + i * 0.16, 0.3);
     torso.add(trim);
   }
+  // 흉갑 문양 — 금장 원형 문장 + 발광 룬
+  {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 18), M.gold);
+    disc.rotation.x = Math.PI / 2;
+    disc.position.set(0, 0.56, 0.325);
+    torso.add(disc);
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.035, 16), M.plateDark);
+    inner.rotation.x = Math.PI / 2;
+    inner.position.set(0, 0.56, 0.336);
+    torso.add(inner);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + 0.4;
+      const spoke = box(0.022, 0.11, 0.02, M.glowRed, Math.cos(a) * 0.06, 0.56 + Math.sin(a) * 0.06, 0.35);
+      spoke.rotation.z = a;
+      torso.add(spoke);
+    }
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), M.glowRed);
+    gem.position.set(0, 0.56, 0.355);
+    torso.add(gem);
+    // 어깨에서 가슴으로 이어지는 금장 띠
+    for (const sx of [-1, 1]) {
+      const strap = box(0.05, 0.34, 0.03, M.gold, sx * 0.16, 0.52, 0.30);
+      strap.rotation.z = sx * 0.35;
+      torso.add(strap);
+    }
+  }
   // 갈라진 틈 — 발광
   for (let i = 0; i < 7; i++) {
     const crack = box(0.022, 0.16 + Math.random() * 0.26, 0.02, M.glowRed,
@@ -128,27 +180,48 @@ function makeGuardian() {
     nose.position.set(0, -0.02, 0.2);
     head.add(nose);
   }
-  // 어깨 갑주
+  // 어깨 갑주 — 겹겹이 포개진 곡면 판 (다층 견갑)
   for (const sx of [-1, 1]) {
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), M.plateDark);
-    pad.position.set(sx * 0.35, 0.6, 0);
-    pad.scale.set(1.25, 0.9, 1.15);
-    pad.castShadow = true;
+    const pad = new THREE.Group();
+    pad.position.set(sx * 0.315, 0.615, 0);
+    pad.rotation.set(0.04, 0, sx * -0.24);
     torso.add(pad);
+    // 어깨를 감싸는 둥근 덮개
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.225, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), M.plate);
+    dome.scale.set(1.15, 0.85, 1.05);
+    dome.castShadow = true;
+    pad.add(dome);
+    // 아래로 흐르는 3장의 곡면 판
     for (let k = 0; k < 3; k++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.3 + k * 0.06, 5), M.bone);
-      spike.position.set(sx * (0.42 + k * 0.04), 0.76 + k * 0.05, -0.1 + k * 0.11);
-      spike.rotation.z = sx * (0.4 + k * 0.18);
-      torso.add(spike);
+      const r = 0.215 + k * 0.012;
+      const lame = lamePlate(r, 0.135, k % 2 ? M.plateDark : M.plate, Math.PI * 1.25, 18, 0.04);
+      lame.position.set(sx * k * 0.028, 0.015 - k * 0.105, 0);
+      lame.rotation.z = sx * (0.12 + k * 0.06);
+      pad.add(lame);
+      // 판 끝 금장 띠
+      const band = new THREE.Mesh(new THREE.TorusGeometry(r * 0.995, 0.009, 4, 20, Math.PI * 1.25), M.gold);
+      band.rotation.set(Math.PI / 2, 0, Math.PI / 2 - Math.PI * 0.625);
+      band.position.copy(lame.position);
+      band.position.y -= 0.062;
+      pad.add(band);
     }
-    // 겹쳐진 어깨판 — 금장 모서리
-    for (let k = 0; k < 2; k++) {
-      const lame = plate(0.32 - k * 0.03, 0.14, 0.04, M.plate, 0.03);
-      lame.position.set(sx * (0.36 + k * 0.03), 0.47 - k * 0.11, 0.02);
-      lame.rotation.set(0.1, 0, sx * 0.34);
-      torso.add(lame);
-      torso.add(box(0.32 - k * 0.03, 0.02, 0.05, M.gold, sx * (0.36 + k * 0.03), 0.41 - k * 0.11, 0.03));
+    // 어깨 뿔 — 바깥으로 솟은 뼈 장식
+    for (let k = 0; k < 3; k++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.30 + k * 0.07, 6), M.bone);
+      spike.position.set(sx * (0.08 + k * 0.03), 0.16 + k * 0.03, -0.08 + k * 0.10);
+      spike.rotation.set(-0.2 - k * 0.1, 0, sx * (0.45 + k * 0.16));
+      pad.add(spike);
     }
+  }
+  // 목 가리개 (gorget)
+  {
+    const gorget = lamePlate(0.19, 0.11, M.plate, Math.PI * 1.5, 16);
+    gorget.position.y = 0.76;
+    torso.add(gorget);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.012, 4, 20, Math.PI * 1.5), M.gold);
+    rim.rotation.set(Math.PI / 2, 0, Math.PI * 0.25);
+    rim.position.y = 0.805;
+    torso.add(rim);
   }
   // 목 · 투구
   torso.add(cyl(0.075, 0.09, 0.12, 8, M.stoneDark, 0, 0.78, 0));
@@ -183,19 +256,28 @@ function makeGuardian() {
 
   // 팔
   const makeArm = (sx) => {
-    const sh = new THREE.Group(); sh.position.set(sx * 0.39, 0.56, 0); torso.add(sh);
-    const up = capsule(0.09, 0.3, M.stone);
-    up.position.y = -0.2; sh.add(up);
+    const sh = new THREE.Group(); sh.position.set(sx * 0.375, 0.55, 0); torso.add(sh);
+    const up = latheBody([[0.082, -0.36], [0.098, -0.2], [0.09, -0.05], [0.078, 0.03]], 12, M.stone);
+    sh.add(up);
     const el = new THREE.Group(); el.position.y = -0.38; sh.add(el);
-    const fo = capsule(0.076, 0.28, M.plateDark);
-    fo.position.y = -0.18; el.add(fo);
+    const fo = latheBody([[0.072, -0.34], [0.082, -0.2], [0.074, -0.04], [0.066, 0.02]], 12, M.plateDark);
+    el.add(fo);
+    // 팔 갑주 — 곡면 판 2장
     for (let k = 0; k < 2; k++) {
-      const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.085, 0.1, 8), M.plate);
-      bracer.position.y = -0.1 - k * 0.12;
+      const bracer = lamePlate(0.086 - k * 0.004, 0.1, k ? M.plate : M.plateDark, Math.PI * 1.35, 12);
+      bracer.position.y = -0.09 - k * 0.12;
       el.add(bracer);
     }
     const hand = new THREE.Group(); hand.position.y = -0.36; el.add(hand);
-    hand.add(box(0.12, 0.14, 0.11, M.bone));
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), M.bone);
+    palm.scale.set(0.9, 1.05, 0.75);
+    hand.add(palm);
+    for (let f = 0; f < 3; f++) {
+      const fin = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.05, 3, 6), M.bone);
+      fin.position.set(-0.028 + f * 0.026, -0.075, 0.012);
+      fin.rotation.x = 0.3;
+      hand.add(fin);
+    }
     return { sh, el, hand };
   };
   const armR = makeArm(1), armL = makeArm(-1);
@@ -263,16 +345,30 @@ function makeGuardian() {
 
   // 다리
   const makeLeg = (sx) => {
-    const hip = new THREE.Group(); hip.position.set(sx * 0.16, -0.06, 0); hips.add(hip);
-    const th = capsule(0.115, 0.34, M.plateDark);
-    th.position.y = -0.24; hip.add(th);
+    const hip = new THREE.Group(); hip.position.set(sx * 0.155, -0.06, 0); hips.add(hip);
+    const th = latheBody([[0.098, -0.4], [0.118, -0.26], [0.108, -0.1], [0.096, 0.02]], 12, M.plateDark);
+    hip.add(th);
     const kn = new THREE.Group(); kn.position.y = -0.5; hip.add(kn);
-    const sh = capsule(0.095, 0.32, M.stone);
-    sh.position.y = -0.22; kn.add(sh);
-    const greave = box(0.2, 0.3, 0.16, M.plate, 0, -0.16, 0.05);
+    const sh2 = latheBody([[0.082, -0.38], [0.098, -0.26], [0.09, -0.1], [0.08, 0.02]], 12, M.stone);
+    kn.add(sh2);
+    // 정강이 갑주 — 곡면 판
+    const greave = lamePlate(0.108, 0.28, M.plate, Math.PI * 1.1, 12);
+    greave.position.set(0, -0.2, 0.012);
     kn.add(greave);
-    const ft = box(0.17, 0.12, 0.32, M.plateDark, 0, -0.44, 0.07);
-    kn.add(ft);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), M.plateDark);
+    knee.position.set(0, -0.03, 0.04);
+    knee.rotation.x = 0.4;
+    kn.add(knee);
+    // 발 — 둥근 장화
+    const ankle = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.16, 4, 10), M.plateDark);
+    ankle.rotation.x = Math.PI / 2;
+    ankle.scale.set(1.05, 1, 0.78);
+    ankle.position.set(0, -0.44, 0.06);
+    kn.add(ankle);
+    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), M.plate);
+    toe.scale.set(1, 0.6, 1.25);
+    toe.position.set(0, -0.45, 0.19);
+    kn.add(toe);
     return { hip, kn };
   };
   const legR = makeLeg(1), legL = makeLeg(-1);
@@ -312,8 +408,19 @@ function makeGuardian() {
   }
   // 망토 — 등 뒤로 흐르는 천
   {
-    const capeGeo = new THREE.PlaneGeometry(0.9, 1.5, 5, 8);
+    const capeGeo = new THREE.PlaneGeometry(0.9, 1.5, 7, 12);
     capeGeo.translate(0, -0.75, 0);
+    {
+      const p = capeGeo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i);
+        const hang = Math.max(0, -y / 1.5);
+        const tear = Math.abs(Math.sin(x * 22.0)) * 0.16 + Math.sin(x * 7.0) * 0.1;
+        p.setY(i, y + (hang > 0.82 ? tear * (hang - 0.82) / 0.18 : 0));
+        p.setZ(i, p.getZ(i) + Math.sin(y * 3.1 + x * 2.0) * 0.03 * hang);
+      }
+      capeGeo.computeVertexNormals();
+    }
     const capeMat = clothMaterial(new THREE.MeshStandardMaterial(), { color: 0x4c1a15, roughness: 0.95, hem: 1.4, key: 'gcape' });
     const cape = new THREE.Mesh(capeGeo, capeMat);
     cape.position.set(0, 0.72, -0.22);
@@ -354,10 +461,13 @@ function makeSpear() {
   torso.add(cloak);
 
   // 후드
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.78), M.cloth);
-  hood.position.y = 0.06;
-  hood.scale.set(1, 1.15, 1.05);
+  const hood = latheBody([[0.235, -0.02], [0.245, 0.06], [0.21, 0.16], [0.13, 0.24], [0.03, 0.28]], 16, M.cloth, 1, 1.02);
+  hood.position.y = 0.03;
   head.add(hood);
+  const hoodPeak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 8), M.cloth);
+  hoodPeak.position.set(0, 0.24, -0.02);
+  hoodPeak.rotation.x = -0.3;
+  head.add(hoodPeak);
   const mask = plate(0.19, 0.25, 0.04, M.bone, 0.03);
   mask.position.set(0, -0.03, 0.13);
   head.add(mask);
@@ -369,12 +479,20 @@ function makeSpear() {
   head.add(box(0.03, 0.08, 0.02, M.glowCyan, 0, -0.1, 0.17));
 
   const makeArm = (sx) => {
-    const sh = new THREE.Group(); sh.position.set(sx * 0.26, 0.5, 0); torso.add(sh);
-    const up = capsule(0.055, 0.28, M.cloth); up.position.y = -0.17; sh.add(up);
+    const sh = new THREE.Group(); sh.position.set(sx * 0.245, 0.5, 0); torso.add(sh);
+    const up = latheBody([[0.048, -0.32], [0.06, -0.18], [0.056, -0.04], [0.05, 0.02]], 10, M.cloth);
+    sh.add(up);
     const el = new THREE.Group(); el.position.y = -0.32; sh.add(el);
-    const fo = capsule(0.05, 0.26, M.cloth); fo.position.y = -0.16; el.add(fo);
+    const fo = latheBody([[0.04, -0.3], [0.05, -0.16], [0.046, -0.02], [0.042, 0.02]], 10, M.cloth);
+    el.add(fo);
+    // 손목 감개
+    const wrapB = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.047, 0.09, 10, 1, true), M.boneDark);
+    wrapB.position.y = -0.24;
+    el.add(wrapB);
     const hand = new THREE.Group(); hand.position.y = -0.32; el.add(hand);
-    hand.add(box(0.07, 0.09, 0.06, M.boneDark));
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), M.boneDark);
+    palm.scale.set(0.85, 1.1, 0.7);
+    hand.add(palm);
     return { sh, el, hand };
   };
   const armR = makeArm(1), armL = makeArm(-1);
@@ -399,11 +517,17 @@ function makeSpear() {
   }
 
   const makeLeg = (sx) => {
-    const hip = new THREE.Group(); hip.position.set(sx * 0.1, -0.04, 0); hips.add(hip);
-    const th = capsule(0.075, 0.3, M.cloth); th.position.y = -0.22; hip.add(th);
+    const hip = new THREE.Group(); hip.position.set(sx * 0.095, -0.04, 0); hips.add(hip);
+    const th = latheBody([[0.058, -0.36], [0.075, -0.22], [0.07, -0.06], [0.062, 0.02]], 10, M.cloth);
+    hip.add(th);
     const kn = new THREE.Group(); kn.position.y = -0.45; hip.add(kn);
-    const sh = capsule(0.062, 0.3, M.cloth); sh.position.y = -0.2; kn.add(sh);
-    const ft = box(0.1, 0.08, 0.26, M.stoneDark, 0, -0.4, 0.06); kn.add(ft);
+    const sh3 = latheBody([[0.045, -0.36], [0.058, -0.22], [0.052, -0.04], [0.048, 0.02]], 10, M.cloth);
+    kn.add(sh3);
+    const ft = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.15, 4, 8), M.stoneDark);
+    ft.rotation.x = Math.PI / 2;
+    ft.scale.set(1, 1, 0.7);
+    ft.position.set(0, -0.38, 0.06);
+    kn.add(ft);
     return { hip, kn };
   };
   const legR = makeLeg(1), legL = makeLeg(-1);
@@ -505,17 +629,21 @@ function makeBoss() {
   }
 
   const makeArm = (sx) => {
-    const sh = new THREE.Group(); sh.position.set(sx * 0.78, 1.0, 0); torso.add(sh);
-    const up = capsule(0.18, 0.5, M.plateDark); up.position.y = -0.32; sh.add(up);
+    const sh = new THREE.Group(); sh.position.set(sx * 0.75, 1.0, 0); torso.add(sh);
+    const up = latheBody([[0.17, -0.6], [0.195, -0.36], [0.18, -0.1], [0.16, 0.04]], 14, M.plateDark);
+    sh.add(up);
     const el = new THREE.Group(); el.position.y = -0.62; sh.add(el);
-    const fo = capsule(0.155, 0.48, M.plate); fo.position.y = -0.3; el.add(fo);
+    const fo = latheBody([[0.14, -0.56], [0.165, -0.36], [0.15, -0.1], [0.135, 0.04]], 14, M.plate);
+    el.add(fo);
     for (let k = 0; k < 2; k++) {
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.17, 0.14, 10), M.plateDark);
-      b.position.y = -0.16 - k * 0.18;
+      const b = lamePlate(0.178 - k * 0.006, 0.15, k ? M.plate : M.plateDark, Math.PI * 1.4, 14);
+      b.position.y = -0.16 - k * 0.2;
       el.add(b);
     }
     const hand = new THREE.Group(); hand.position.y = -0.64; el.add(hand);
-    hand.add(box(0.26, 0.28, 0.24, M.boneDark));
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), M.boneDark);
+    palm.scale.set(1, 1.05, 0.8);
+    hand.add(palm);
     return { sh, el, hand };
   };
   const armR = makeArm(1), armL = makeArm(-1);
@@ -538,18 +666,38 @@ function makeBoss() {
   axe.add(spur);
 
   const makeLeg = (sx) => {
-    const hip = new THREE.Group(); hip.position.set(sx * 0.28, -0.1, 0); hips.add(hip);
-    const th = capsule(0.2, 0.55, M.plateDark); th.position.y = -0.4; hip.add(th);
+    const hip = new THREE.Group(); hip.position.set(sx * 0.27, -0.1, 0); hips.add(hip);
+    const th = latheBody([[0.17, -0.72], [0.21, -0.44], [0.195, -0.12], [0.18, 0.04]], 14, M.plateDark);
+    hip.add(th);
     const kn = new THREE.Group(); kn.position.y = -0.82; hip.add(kn);
-    const sh = capsule(0.165, 0.55, M.plate); sh.position.y = -0.36; kn.add(sh);
-    const ft = box(0.3, 0.2, 0.54, M.plateDark, 0, -0.68, 0.12); kn.add(ft);
+    const sh4 = latheBody([[0.14, -0.66], [0.17, -0.42], [0.155, -0.1], [0.145, 0.04]], 14, M.plate);
+    kn.add(sh4);
+    const greave = lamePlate(0.18, 0.42, M.plateDark, Math.PI * 1.1, 14);
+    greave.position.set(0, -0.34, 0.02);
+    kn.add(greave);
+    const ft = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.3, 4, 10), M.plateDark);
+    ft.rotation.x = Math.PI / 2;
+    ft.scale.set(1.1, 1, 0.8);
+    ft.position.set(0, -0.68, 0.1);
+    kn.add(ft);
     return { hip, kn };
   };
   const legR = makeLeg(1), legL = makeLeg(-1);
 
   // 망토
-  const capeGeo = new THREE.PlaneGeometry(1.7, 2.3, 6, 10);
+  const capeGeo = new THREE.PlaneGeometry(1.7, 2.3, 10, 14);
   capeGeo.translate(0, -1.15, 0);
+  {
+    const p = capeGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i);
+      const hang = Math.max(0, -y / 2.3);
+      const tear = Math.abs(Math.sin(x * 14.0)) * 0.3 + Math.sin(x * 5.0) * 0.14;
+      p.setY(i, y + (hang > 0.78 ? tear * (hang - 0.78) / 0.22 : 0));
+      p.setZ(i, p.getZ(i) + Math.sin(y * 2.6 + x * 1.6) * 0.05 * hang);
+    }
+    capeGeo.computeVertexNormals();
+  }
   const capeMat = clothMaterial(new THREE.MeshStandardMaterial(), { color: 0x5d1c18, roughness: 0.95, hem: 2.2, key: 'bosscape' });
   const cape = new THREE.Mesh(capeGeo, capeMat);
   cape.position.set(0, 1.5, -0.55);
@@ -645,6 +793,28 @@ export class Enemy {
     this.tele.visible = false;
     manager.scene.add(this.tele);
 
+    // 전조 보강 — 바닥에 회전하는 룬 링
+    const rg = new THREE.RingGeometry(cfg.reach * 0.34, cfg.reach * 0.98, 48);
+    const rm = new THREE.MeshBasicMaterial({
+      map: TEX.runeRing, color: 0xff6a2a, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.teleRune = new THREE.Mesh(rg, rm);
+    this.teleRune.rotation.x = -Math.PI / 2;
+    this.teleRune.position.copy(this.pos).setY(this.pos.y + 0.09);
+    this.teleRune.visible = false;
+    manager.scene.add(this.teleRune);
+
+    // 무기 충전 발광 — 전조가 깊어질수록 무기 끝이 타오른다
+    this.chargeGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: TEX.glow, color: this.isBoss ? 0xff4422 : 0xff8a3a, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    this.chargeGlow.scale.setScalar(0.01);
+    this.chargeGlow.position.set(0, this.isBoss ? 1.75 : 1.42, 0);
+    this.chargeGlow.userData.noMerge = true;
+    if (built.sword) built.sword.add(this.chargeGlow);
+
     this.barPos = new THREE.Vector3();
     this._v = new THREE.Vector3();
     this._dir = new THREE.Vector3();
@@ -654,7 +824,10 @@ export class Enemy {
     this.mgr.scene.remove(this.root);
     this.mgr.scene.remove(this.shadow);
     this.mgr.scene.remove(this.tele);
+    this.mgr.scene.remove(this.teleRune);
     this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } });
+    this.teleRune.geometry.dispose();
+    this.teleRune.material.dispose();
     this.tele.geometry.dispose();
     this.tele.material.dispose();
     this.shadow.geometry.dispose();
@@ -677,7 +850,7 @@ export class Enemy {
       this.stagger = Math.max(this.stagger, 0.22);
     }
     const p = this.pos.clone().setY(this.pos.y + this.cfg.height * 0.6);
-    this.mgr.fx.hitSpark(p, this.isBoss ? 0xff8855 : 0xffd2a0, heavy ? 24 : 13, heavy ? 1.4 : 1);
+    this.mgr.fx.hitSpark(p, this.isBoss ? 0xff8855 : 0xffd2a0, heavy ? 14 : 8, heavy ? 1.2 : 0.9);
     this.mgr.hud.damageNumber(p.clone().setY(p.y + 0.4), damage, heavy ? 'crit' : '');
     this.mgr.audio.hit(heavy);
     if (this.isBoss && !this.phase2 && this.hp < this.hpMax * 0.5) {
@@ -696,6 +869,8 @@ export class Enemy {
     this.state = 'dead';
     this.stateT = 0;
     this.tele.visible = false;
+    this.teleRune.visible = false;
+    if (this.chargeGlow) this.chargeGlow.material.opacity = 0;
     this.mgr.onEnemyKilled?.(this);
   }
 
@@ -748,6 +923,10 @@ export class Enemy {
       this.state = 'chase';
       this.stateT = 0;
     }
+    if (this.state !== 'windup') {
+      if (this.teleRune) { this.teleRune.visible = false; this.teleRune.material.opacity = 0; }
+      if (this.chargeGlow) this.chargeGlow.material.opacity = Math.max(0, this.chargeGlow.material.opacity - dt * 4);
+    }
 
     let moveSpeed = 0;
     let targetYaw = this.yaw;
@@ -785,13 +964,24 @@ export class Enemy {
       targetYaw = Math.atan2(toP.x, toP.z);
       const windup = cfg.windup * (this.phase2 ? 0.78 : 1);
       const p = clamp(this.stateT / windup, 0, 1);
-      this.tele.material.opacity = (0.22 + p * 0.6) * (0.62 + Math.sin(this.stateT * 22) * 0.25);
+      this.tele.material.opacity = (0.22 + p * 0.62) * (0.62 + Math.sin(this.stateT * 22) * 0.25);
       this.tele.position.set(this.pos.x, this.pos.y + 0.06, this.pos.z);
       this.tele.rotation.set(-Math.PI / 2, 0, -this.yaw + Math.PI / 2);
+      // 룬 링 — 빠르게 돌며 밝아진다
+      this.teleRune.visible = true;
+      this.teleRune.position.set(this.pos.x, this.pos.y + 0.09, this.pos.z);
+      this.teleRune.rotation.z = -this.yaw + this.stateT * (2.2 + p * 5.0);
+      this.teleRune.material.opacity = (0.10 + p * 0.62) * (0.7 + Math.sin(this.stateT * 14) * 0.3);
+      this.teleRune.scale.setScalar(0.72 + p * 0.36);
+      // 무기 충전
+      this.chargeGlow.material.opacity = Math.min(1, p * 1.5) * (0.55 + Math.sin(this.stateT * 18) * 0.2);
+      this.chargeGlow.scale.setScalar((0.25 + p * 1.5) * (this.isBoss ? 1.9 : 1));
       if (p >= 1) {
         this.state = 'strike';
         this.stateT = 0;
         this.tele.visible = false;
+        this.teleRune.visible = false;
+        this.chargeGlow.material.opacity = 0;
         this.mgr.onStrike?.(this);
       }
     } else if (this.state === 'strike') {

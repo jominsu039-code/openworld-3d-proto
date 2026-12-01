@@ -11,7 +11,7 @@ import { Post } from './post.js';
 import { loadAssets } from './pbr.js';
 
 /* ═══════════════════════════════════════════════════════════════
-   검연 · 잊혀진 제단 — 오픈월드 3D 액션 (v3.0)
+   검연 · 잊혀진 제단 — 오픈월드 3D 액션 (v4.0)
    Three.js r187 / WebGL2 / 절차적 생성 + CC0 PBR · 블룸 후처리
    ═══════════════════════════════════════════════════════════════ */
 
@@ -28,7 +28,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.3;
 renderer.shadowMap.enabled = true;
 renderer.info.autoReset = false;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -355,7 +355,7 @@ async function boot() {
 
   world = new World(scene, renderer);
   ctx.world = world;
-  fx = new FX(scene);
+  fx = new FX(scene, camera);
   ctx.fx = fx;
   cameraRig = new CameraRig(camera, renderer.domElement);
   ctx.camera = cameraRig;
@@ -387,7 +387,7 @@ async function boot() {
   });
 }
 
-window.__BUILD_TAG__ = 'v3.0-live';
+window.__BUILD_TAG__ = 'v4.0-live';
 boot();
 
 /* ── 검증용 디버그 훅 ─────────────────────────────────── */

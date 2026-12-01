@@ -3,7 +3,7 @@ import {
   mergeGroup, box, cyl, tube, plate, displaceGeometry, curvedRoofSurface, curvedRoofSoffit, valueNoise3,
 } from './util.js';
 import {
-  PBR, TEX, U, pbrMat, terrainMaterial, rockMaterial, windMaterial,
+  PBR, TEX, U, pbrMat, terrainMaterial, rockMaterial, windMaterial, mossStoneMaterial,
 } from './pbr.js';
 
 export { TEX, PBR, U } from './pbr.js';
@@ -68,7 +68,7 @@ export const POND_Y = -1.35;
 export function heightAt(x, z) {
   let h = fbm(x * 0.0042, z * 0.0042, 4) * 13.5 + fbm(x * 0.018, z * 0.018, 2) * 1.15;
   const rim = smoothstep(150, 322, Math.hypot(x, z));
-  h += rim * (34 + Math.abs(fbm(x * 0.0072, z * 0.0072, 3)) * 62);
+  h += rim * (26 + Math.abs(fbm(x * 0.0072, z * 0.0072, 3)) * 46);
   const rTemple = Math.hypot(x, z);
   h = lerp(h, PLATEAU_Y, (1 - smoothstep(20, 58, rTemple)));
   h = lerp(h, PLATEAU_Y, (1 - smoothstep(34, 150, rTemple)) * 0.86);
@@ -144,6 +144,9 @@ export const POINT_LIGHTS = [];
 
 function makeMaterials() {
   MAT.terrain = terrainMaterial();
+  MAT.stoneMoss = mossStoneMaterial('stone2', { repeat: 5.0, color: 0xb4babd, low: 1.0, high: 6.0 });
+  MAT.moss = new THREE.MeshStandardMaterial({ color: 0x47612f, roughness: 0.98 });
+  MAT.mossDark = new THREE.MeshStandardMaterial({ color: 0x3b5730, roughness: 0.98 });
 
   MAT.stone = pbrMat('stone2', { repeat: 1.5, color: 0xd8dde0, normalScale: 1.1, roughness: 0.93 });
   MAT.stoneDrum = pbrMat('stone2', { repeat: 7.0, color: 0xc4cacd, normalScale: 1.35, roughness: 0.95 });
@@ -173,7 +176,9 @@ function makeMaterials() {
   MAT.roofRidge = new THREE.MeshStandardMaterial({ color: 0x2e3439, roughness: 0.45, metalness: 0.55 });
   MAT.wood = pbrMat('wood', { repeat: 2.2, color: 0xd6b183, normalScale: 1.1 });
   MAT.woodDark = pbrMat('wood', { repeat: 2.6, color: 0x7a5238, normalScale: 1.2 });
-  MAT.woodRed = pbrMat('wood', { repeat: 1.4, color: 0x8f3d2c, normalScale: 0.8, roughness: 0.82 });
+  MAT.woodRed = pbrMat('wood', { repeat: 1.4, color: 0x9c4433, normalScale: 0.8, roughness: 0.82 });
+  MAT.woodRed.emissive = new THREE.Color(0x2c1009);
+  MAT.woodRed.emissiveIntensity = 0.5;
   MAT.dancheong = new THREE.MeshStandardMaterial({ map: TEX.dancheong, roughness: 0.72, color: 0xd9d9d9 });
   MAT.dancheong.map.repeat.set(3, 1);
   MAT.gold = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 0.92 });
@@ -212,8 +217,8 @@ function makeMaterials() {
   }), { strength: 0.075, freq: 1.45, base: 0.0, key: 'bamboo' });
   MAT.grass = windMaterial(new THREE.MeshStandardMaterial({
     map: TEX.grassTuft, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide,
-    color: 0x93b45e, roughness: 0.92,
-    emissive: 0x16200e, emissiveIntensity: 0.9,
+    color: 0xaecb6e, roughness: 0.9,
+    emissive: 0x24331a, emissiveIntensity: 1.25,
   }), { strength: 0.17, freq: 2.0, base: 0.0, key: 'grass' });
   MAT.reed = windMaterial(new THREE.MeshStandardMaterial({
     map: TEX.reed, transparent: true, alphaTest: 0.28, side: THREE.DoubleSide,
@@ -236,14 +241,14 @@ function buildSky(scene) {
   const uniforms = {
     uSunDir: { value: SUN_DIR.clone() },
     uTime: U.time,
-    uZenith: { value: new THREE.Color(0x0b1428) },
-    uMid: { value: new THREE.Color(0x2b3f63) },
-    uHorizon: { value: new THREE.Color(0xef9350) },
-    uHaze: { value: new THREE.Color(0xffcf8a) },
-    uGround: { value: new THREE.Color(0x4a4a44) },
-    uSunColor: { value: new THREE.Color(0xffd7a2) },
-    uCloud: { value: new THREE.Color(0xf2d3b0) },
-    uMoonDir: { value: new THREE.Vector3(0.62, 0.42, 0.66).normalize() },
+    uZenith: { value: new THREE.Color(0x080f22) },
+    uMid: { value: new THREE.Color(0x27405f) },
+    uHorizon: { value: new THREE.Color(0xe8965a) },
+    uHaze: { value: new THREE.Color(0xffc98d) },
+    uGround: { value: new THREE.Color(0x40403c) },
+    uSunColor: { value: new THREE.Color(0xffd2a0) },
+    uCloud: { value: new THREE.Color(0xefd0b4) },
+    uMoonDir: { value: new THREE.Vector3(-0.42, 0.38, -0.82).normalize() },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -296,28 +301,42 @@ function buildSky(scene) {
         col += uSunColor * pow(sd, 110.0) * 0.75;
         col += uSunColor * pow(sd, 7.0) * 0.18;
 
-        // 별 · 달
+        // 달 — 큰 원반 + 푸른 후광 + 구름에 스민 빛
         vec3 mdir = normalize(uMoonDir);
         float md = max(dot(dir, mdir), 0.0);
-        col += vec3(0.78, 0.85, 1.0) * pow(md, 24000.0) * 9.0;
-        col += vec3(0.55, 0.66, 0.9) * pow(md, 320.0) * 0.22;
-        float starField = fbm3(dir.xz * 62.0 + dir.y * 21.0);
-        float stars = smoothstep(0.76, 0.97, starField) * smoothstep(0.06, 0.55, y);
-        col += vec3(0.9, 0.94, 1.0) * stars * 0.5;
+        float moonDisc = smoothstep(0.99936, 0.99975, md);
+        col += vec3(1.0, 0.98, 0.9) * moonDisc * 6.2;
+        col += vec3(0.72, 0.82, 1.0) * pow(md, 1600.0) * 1.5;
+        col += vec3(0.45, 0.58, 0.86) * pow(md, 160.0) * 0.3;
+        col += vec3(0.28, 0.36, 0.6) * pow(md, 24.0) * 0.1;
+        float starField = fbm3(dir.xz * 84.0 + dir.y * 27.0);
+        float stars = smoothstep(0.74, 0.98, starField) * smoothstep(0.05, 0.62, y);
+        float twinkle = 0.72 + 0.28 * sin(uTime * 2.3 + starField * 90.0);
+        col += vec3(0.88, 0.93, 1.0) * stars * 0.75 * twinkle;
+        float starBig = smoothstep(0.9, 1.0, fbm3(dir.xz * 21.0 - 9.0));
+        col += vec3(0.95, 0.97, 1.0) * starBig * smoothstep(0.1, 0.7, y) * 0.55;
+        // 달 주변 얇은 고리 (무리)
+        col += vec3(0.6, 0.72, 0.95) * smoothstep(0.0025, 0.0004, abs(md - 0.99986)) * 0.5;
 
         // 성운 띠
         float band = exp(-pow(dot(dir, normalize(vec3(0.32, 0.34, -0.88))) * 3.1, 2.0));
         float neb = fbm5(dir.xz * 6.0 + dir.y * 3.0);
         col += vec3(0.24, 0.28, 0.46) * band * smoothstep(0.35, 0.95, neb) * smoothstep(0.05, 0.6, y) * 0.5;
 
-        // 구름 — 두 겹 층운
+        // 구름 — 긴 층운 + 얇은 권운, 해를 향해 물드는 빛
         vec2 cuv = dir.xz / max(y, 0.10) * 0.42 + vec2(uTime * 0.0045, uTime * 0.0015);
-        float cl = fbm5(cuv * 1.15);
-        cl = smoothstep(0.55, 0.93, cl) * smoothstep(0.015, 0.2, y) * smoothstep(0.92, 0.34, y);
-        vec3 cloudCol = mix(uCloud, uSunColor, pow(sd, 4.0) * 0.7);
-        col = mix(col, cloudCol, cl * 0.42);
-        float cl2 = smoothstep(0.66, 0.99, fbm5(cuv * 3.1 + 7.0));
-        col = mix(col, cloudCol * 1.08, cl2 * 0.14 * smoothstep(0.04, 0.3, y));
+        float cl = fbm5(cuv * 1.05 + vec2(0.0, uTime * 0.002));
+        cl = smoothstep(0.52, 0.9, cl) * smoothstep(0.012, 0.16, y) * smoothstep(0.95, 0.3, y);
+        vec3 cloudCol = mix(uCloud, uSunColor, pow(sd, 4.0) * 0.8);
+        cloudCol = mix(cloudCol, vec3(0.42, 0.48, 0.66), smoothstep(0.35, 0.9, y) * 0.7);
+        col = mix(col, cloudCol, cl * 0.5);
+        // 구름 아랫면 그림자
+        vec2 cuv2 = cuv * 1.9 + 13.0;
+        float cl2 = smoothstep(0.62, 0.98, fbm5(cuv2));
+        col = mix(col, cloudCol * vec3(0.62, 0.66, 0.8), cl2 * 0.2 * smoothstep(0.05, 0.35, y));
+        // 지평선에 늘어진 얇은 띠구름
+        float lowBand = smoothstep(0.06, 0.0, abs(y - 0.055)) * smoothstep(0.45, 0.85, fbm5(cuv * 2.4 + 3.0));
+        col = mix(col, mix(uSunColor, uCloud, 0.4), lowBand * 0.32);
 
         col = mix(col, uGround, smoothstep(0.0, -0.12, y));
         // 하단 지평선은 안개색으로
@@ -330,28 +349,41 @@ function buildSky(scene) {
   sky.renderOrder = -20;
   scene.add(sky);
 
-  /* 원경 산맥 3겹 — 높이 기반 원기 안개 실루엣 */
+  /* 원경 산맥 — 수묵 화법 4겹 + 산허리 운해 띠
+     겹겹의 능선이 겹칠수록 짙어지고, 산 아래는 안개로 풀린다. */
   const rings = [];
   const layers = [
-    { R: 980, h: 175, col: new THREE.Color(0x55647d), alpha: 1.0, seed: 11.3, jag: 1.0 },
-    { R: 800, h: 132, col: new THREE.Color(0x455469), alpha: 1.0, seed: 4.7, jag: 1.35 },
-    { R: 640, h: 96, col: new THREE.Color(0x354252), alpha: 1.0, seed: 21.9, jag: 1.7 },
+    { R: 1180, base: -60, h: 300, low: 0x93a1b3, high: 0x7c8b9f, seed: 1.7, rough: 0.6, alpha: 1 },
+    { R: 980, base: -60, h: 262, low: 0x7d8c9f, high: 0x5f6d82, seed: 4.9, rough: 0.95, alpha: 1 },
+    { R: 820, base: -60, h: 222, low: 0x637182, high: 0x465264, seed: 9.3, rough: 1.3, alpha: 1 },
+    { R: 680, base: -60, h: 182, low: 0x4c5765, high: 0x333d4a, seed: 15.1, rough: 1.7, alpha: 1 },
   ];
   for (const L of layers) {
-    const seg = 192;
+    const seg = 384;
     const pos = [];
     const col = [];
     const idx = [];
-    const base = -140;
+    const base = L.base;
+    const lowC = new THREE.Color(L.low);
+    const highC = new THREE.Color(L.high);
+    const p1 = L.seed * 2.1, p2 = L.seed * 5.3, p3 = L.seed * 1.3, p4 = L.seed * 3.7;
+    const ridgeAt = (a) => {
+      // 여러 주기의 사인 능선 + 노이즈 — 뾰족한 봉우리와 완만한 안부가 번갈아
+      const s1 = Math.sin(a * 2.0 + p1) * 0.20 + Math.sin(a * 3.7 + p2) * 0.13;
+      const s2 = Math.sin(a * 6.1 + p3) * 0.085 + Math.sin(a * 9.7 + p4) * 0.05;
+      const n = fbm(Math.cos(a) * 2.6 + L.seed, Math.sin(a) * 2.6 - L.seed, 3) * 0.2;
+      const s3 = Math.pow(Math.abs(Math.sin(a * 4.3 + p2 * 0.7)), 9) * 0.30 * L.rough;
+      const s4 = Math.pow(Math.abs(Math.sin(a * 7.9 + p1 * 1.7)), 13) * 0.22 * L.rough;
+      return Math.max(0.06, 0.44 + s1 + s2 + n + s3 + s4);
+    };
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * Math.PI * 2;
-      const n1 = fbm(Math.cos(a) * 2.1 + L.seed, Math.sin(a) * 2.1 - L.seed, 4);
-      const n2 = fbm(Math.cos(a) * 6.4 - L.seed * 2, Math.sin(a) * 6.4 + L.seed, 3);
-      const peak = L.h * (0.34 + Math.abs(n1) * 0.95 + Math.abs(n2) * 0.35 * L.jag);
+      const y = L.h * ridgeAt(a);
       const x = Math.cos(a) * L.R, z = Math.sin(a) * L.R;
-      pos.push(x, base, z); pos.push(x, peak, z);
-      const cLow = L.col.clone().multiplyScalar(0.52);
-      const cHigh = L.col.clone().lerp(new THREE.Color(0x9fb0c8), 0.35);
+      pos.push(x, base, z); pos.push(x, y, z);
+      const r = ridgeAt(a) / 0.9;
+      const cLow = lowC.clone().lerp(new THREE.Color(0xd8cfbe), 0.5);
+      const cHigh = highC.clone().multiplyScalar(0.94 + Math.min(0.2, r * 0.16));
       col.push(cLow.r, cLow.g, cLow.b);
       col.push(cHigh.r, cHigh.g, cHigh.b);
     }
@@ -365,36 +397,74 @@ function buildSky(scene) {
     geo.setIndex(idx);
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false });
     const mesh = new THREE.Mesh(geo, m);
-    mesh.renderOrder = -15;
+    mesh.renderOrder = -16 - layers.indexOf(L);
     mesh.frustumCulled = false;
     scene.add(mesh);
     rings.push(mesh);
   }
 
-  /* 지평선 안개 띠 — 대기 산란 */
+  /* 산허리 운해 — 능선 사이로 흐르는 안개 띠 (겹마다 다른 고도) */
+  const mistBands = [];
+  for (const m of [
+    { R: 700, y: 44, h: 74, col: 0xd9d3c6, a: 0.5, sp: 0.006 },
+    { R: 860, y: 62, h: 96, col: 0xcfcac0, a: 0.42, sp: -0.004 },
+    { R: 1030, y: 84, h: 120, col: 0xc7c6c2, a: 0.34, sp: 0.003 },
+  ]) {
+    const geo = new THREE.CylinderGeometry(m.R, m.R, m.h, 128, 1, true);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      uniforms: {
+        uColor: { value: new THREE.Color(m.col) }, uTime: U.time, uAlpha: { value: m.a },
+        uSpeed: { value: m.sp }, uSun: { value: new THREE.Color(0xffc48c) },
+      },
+      vertexShader: `varying vec2 vUv; varying vec3 vP; void main(){ vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform vec3 uSun; uniform float uTime, uAlpha, uSpeed; varying vec2 vUv; varying vec3 vP;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+        float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+        float fbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<4;i++){v+=a*noise(p);p*=2.03;a*=0.5;} return v; }
+        void main(){
+          float a = vUv.y;
+          float shape = smoothstep(0.0, 0.28, a) * smoothstep(1.0, 0.55, a);
+          float n = fbm(vec2(vUv.x * 22.0 + uTime * uSpeed, a * 4.0 + uTime * uSpeed * 0.5));
+          float n2 = fbm(vec2(vUv.x * 58.0 - uTime * uSpeed * 1.7, a * 9.0));
+          float dens = smoothstep(0.34, 0.86, n * 0.72 + n2 * 0.42);
+          vec3 col = mix(uColor, uSun, smoothstep(0.2, 1.0, n) * 0.22);
+          gl_FragColor = vec4(col, shape * dens * uAlpha);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = m.y;
+    mesh.renderOrder = -14;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    mistBands.push(mesh);
+  }
+
+  /* 지평선 안개 띠 — 대기 산란 (낮게 깔린 먼지빛) */
   {
-    const geo = new THREE.CylinderGeometry(560, 560, 210, 96, 1, true);
+    const geo = new THREE.CylinderGeometry(560, 560, 150, 96, 1, true);
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
-      uniforms: { uColor: { value: new THREE.Color(0xe9b98d) }, uTime: U.time },
+      uniforms: { uColor: { value: new THREE.Color(0xf0bf92) }, uTime: U.time },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
         uniform vec3 uColor; uniform float uTime; varying vec2 vUv;
         void main(){
-          float a = smoothstep(0.42, 0.02, vUv.y) * smoothstep(0.0, 0.12, vUv.y);
-          a += smoothstep(0.55, 1.0, vUv.y) * 0.22;
-          gl_FragColor = vec4(uColor, a * 0.72);
+          float a = smoothstep(0.30, 0.0, vUv.y) * smoothstep(0.0, 0.06, vUv.y);
+          gl_FragColor = vec4(uColor, a * 0.38);
         }`,
     });
     const mesh = new THREE.Mesh(geo, m);
-    mesh.position.y = 30;
+    mesh.position.y = 18;
     mesh.renderOrder = -12;
     mesh.frustumCulled = false;
     scene.add(mesh);
   }
 
   /* 조명 — 그림자 태양 1 + 반구광 + 카메라 보조광 */
-  const sun = new THREE.DirectionalLight(0xffd7b0, 3.1);
+  const sun = new THREE.DirectionalLight(0xffd7b0, 3.5);
   sun.position.copy(SUN_DIR).multiplyScalar(170);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -409,18 +479,24 @@ function buildSky(scene) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const hemi = new THREE.HemisphereLight(0x8fb0dc, 0x4a4034, 0.62);
+  const hemi = new THREE.HemisphereLight(0x9cbbdf, 0x5d5142, 1.02);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0x7286a4, 0.22);
+  const ambient = new THREE.AmbientLight(0x7b8fac, 0.36);
   scene.add(ambient);
 
-  const fill = new THREE.DirectionalLight(0x9fb6d6, 0.45);
+  const fill = new THREE.DirectionalLight(0x9fb6d6, 0.52);
   fill.position.set(0.5, 0.4, 0.8).multiplyScalar(100);
   scene.add(fill);
   scene.add(fill.target);
 
-  return { sky, sun, hemi, fill, ambient, uniforms, rings };
+  // 달빛 — 달 쪽에서 오는 차가운 윤곽광 (캐릭터·적 실루엣을 살린다)
+  const moon = new THREE.DirectionalLight(0xa8c4f0, 0.5);
+  moon.position.copy(uniforms.uMoonDir.value).multiplyScalar(150);
+  scene.add(moon);
+  scene.add(moon.target);
+
+  return { sky, sun, hemi, fill, ambient, moon, uniforms, rings, mistBands };
 }
 
 /* ── 지형 메쉬 ──────────────────────────────────────── */
@@ -848,18 +924,67 @@ function buildTemple(scene) {
   const baseY = PLATEAU_Y;
   const F = TEMPLE_FLOOR;
 
-  /* ── 3단 석조 대지 ───────────────────────────── */
-  g.add(cyl(21.7, 23.4, 7.4, 88, MAT.stoneDrum, 0, F - 3.7 - 0.7, 0));
+  /* ── 3단 석조 대지 — 다단 석축 · 이끼 · 조경 ───────────── */
+  g.add(cyl(21.7, 23.4, 7.4, 88, MAT.stoneMoss, 0, F - 3.7 - 0.7, 0));
   g.add(cyl(21.9, 22.3, 0.42, 88, MAT.stoneDark, 0, F - 0.7, 0));
   g.add(cyl(19.6, 20.4, 0.42, 88, MAT.stoneWarm, 0, F - 0.28, 0));
   g.add(cyl(18.9, 19.4, 0.3, 88, MAT.stoneDark, 0, F - 0.22, 0));
-  // 기단 벽면 — 세로 기둥 띠와 가로 줄눈으로 큰 돌면을 나눈다
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
-    g.add(box(0.34, 6.4, 0.42, MAT.stoneDark, Math.cos(a) * 21.9, F - 3.5, Math.sin(a) * 21.9, -a + Math.PI / 2));
-  }
-  for (const [yy, hh] of [[F - 0.95, 0.32], [F - 3.4, 0.28], [F - 5.7, 0.32]]) {
-    g.add(cyl(22.02, 22.02, hh, 88, MAT.stoneWarm, 0, yy, 0));
+  // 석축 코스 — 0.72m 마다 가로 줄눈, 코스마다 어긋난 세로 이음
+  {
+    const COURSES = 9;
+    for (let c = 0; c < COURSES; c++) {
+      const yy = F - 6.95 + c * 0.74;
+      const r = 21.78 + (COURSES - c) * 0.012;
+      g.add(cyl(r + 0.05, r + 0.08, 0.085, 88, MAT.stoneDark, 0, yy, 0));
+      const n = 30 + (c % 3) * 4;
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (c % 2) * 0.5) / n) * Math.PI * 2;
+        g.add(box(0.14, 0.6, 0.09, MAT.stoneDark, Math.cos(a) * (r + 0.02), yy + 0.36, Math.sin(a) * (r + 0.02), -a + Math.PI / 2));
+      }
+    }
+    // 큰 버팀 기둥 (buttress) — 20° 간격으로 벽면을 분절
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + 0.06;
+      const x = Math.cos(a) * 22.05, z = Math.sin(a) * 22.05;
+      g.add(box(1.0, 6.1, 0.5, MAT.stoneWarm, x, F - 3.6, z, -a + Math.PI / 2));
+      g.add(box(1.22, 0.24, 0.66, MAT.stoneDark, x, F - 0.72, z, -a + Math.PI / 2));
+      g.add(box(1.3, 0.3, 0.72, MAT.stoneDark, x, F - 6.55, z, -a + Math.PI / 2));
+      // 기둥 면의 세로 홈
+      g.add(box(0.1, 5.6, 0.56, MAT.stoneDark, x, F - 3.6, z, -a + Math.PI / 2));
+    }
+    // 이끼 덩어리 · 풀포기 · 바위 — 아래로 갈수록 짙게
+    const rnd2 = mulberry32(77123);
+    for (let i = 0; i < 120; i++) {
+      const a = rnd2() * Math.PI * 2;
+      const hFac = Math.pow(rnd2(), 1.7);
+      const yy = F - 6.6 + hFac * 5.2;
+      const r = 21.72 + rnd2() * 0.12;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (rnd2() > 0.55) {
+        const moss = new THREE.Mesh(new THREE.SphereGeometry(0.35 + rnd2() * 0.6, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5), rnd2() > 0.5 ? MAT.moss : MAT.mossDark);
+        moss.scale.set(1, 0.28 + rnd2() * 0.25, 1);
+        moss.position.set(x, yy, z);
+        moss.rotation.y = rnd2() * 6.28;
+        g.add(moss);
+      } else {
+        const rock = new THREE.Mesh(displaceGeometry(new THREE.IcosahedronGeometry(0.4 + rnd2() * 0.5, 0), 0.3, 2.1, i), MAT.rock);
+        rock.position.set(x, yy, z);
+        rock.scale.y = 0.7;
+        g.add(rock);
+      }
+    }
+    // 기단 밑 조경 — 낮은 관목과 잡초
+    for (let i = 0; i < 46; i++) {
+      const a = rnd2() * Math.PI * 2;
+      const r = 23.6 + rnd2() * 2.6;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const y = heightAt(x, z);
+      const bush = new THREE.Mesh(new THREE.SphereGeometry(0.5 + rnd2() * 0.7, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), rnd2() > 0.4 ? MAT.moss : MAT.mossDark);
+      bush.scale.set(1.1, 0.55 + rnd2() * 0.3, 1.1);
+      bush.position.set(x, y - 0.1, z);
+      bush.rotation.y = rnd2() * 6.28;
+      g.add(bush);
+    }
   }
   stoneRing(g, { r: 21.0, count: 44, y: F - 0.03, d: 1.9, h: 0.18, mat: MAT.paving });
   stoneRing(g, { r: 19.2, count: 40, y: F - 0.03, d: 2.0, h: 0.2, mat: MAT.pavingBig });
@@ -1148,54 +1273,99 @@ function buildTemple(scene) {
   g.add(gateLight);
   POINT_LIGHTS.push(gateLight);
 
-  /* ── 일주문 — 기둥 · 창방 · 공포 · 처마 ───────── */
+  /* ── 일주문 — 곡면 기둥 · 측면 보강 · 공포 · 처마 ───────── */
   {
     const gate = new THREE.Group();
     const gy = groundHeight(0, 31);
     gate.position.set(0, gy, 31);
+    const COLX = 3.9;
     for (const sx of [-1, 1]) {
-      // 주춧돌 · 기둥
-      gate.add(cyl(0.86, 1.0, 0.34, 12, MAT.stoneDark, sx * 3.9, 0.17, 0));
-      gate.add(box(1.7, 0.2, 1.7, MAT.stone, sx * 3.9, 0.42, 0));
-      gate.add(cyl(0.42, 0.5, 5.9, 14, MAT.woodRed, sx * 3.9, 3.37, 0));
-      // 기둥 받침 금장 띠 · 매듭
-      for (const yy of [0.72, 4.3]) {
-        gate.add(cyl(0.47, 0.47, 0.1, 14, MAT.bronze, sx * 3.9, yy, 0));
+      const cx = sx * COLX;
+      // 주춧돌 — 2단 돌기단
+      gate.add(cyl(1.18, 1.32, 0.22, 16, MAT.stoneDark, cx, 0.11, 0));
+      gate.add(cyl(0.98, 1.08, 0.26, 16, MAT.stoneWarm, cx, 0.34, 0));
+      gate.add(cyl(0.86, 0.92, 0.16, 16, MAT.stone, cx, 0.55, 0));
+      // 기둥 — 아래가 굵고 위로 가늘어지는 곡면 (entasis)
+      {
+        const prof = [
+          [0.0, 0.6], [0.52, 0.6], [0.5, 0.9], [0.465, 1.6], [0.44, 2.6],
+          [0.425, 3.6], [0.415, 4.5], [0.41, 5.6], [0.40, 6.0],
+        ];
+        const g2 = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(p[0], p[1])), 20);
+        g2.computeVertexNormals();
+        const col = new THREE.Mesh(g2, MAT.woodRed);
+        col.position.x = cx;
+        col.castShadow = true; col.receiveShadow = true;
+        gate.add(col);
       }
-      // 비스듬한 버팀목
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.2), MAT.woodRed);
-      brace.position.set(sx * 3.35, 4.55, 0);
-      brace.rotation.z = -sx * 0.62;
-      gate.add(brace);
+      // 기둥 받침 금장 띠 · 매듭
+      for (const yy of [0.78, 2.55, 4.55]) {
+        gate.add(cyl(0.5, 0.5, 0.09, 20, MAT.bronze, cx, yy, 0));
+      }
+      // 창방(가로보)이 기둥을 뚫고 나온 머리
+      for (const zz of [-0.28, 0.28]) {
+        gate.add(box(0.62, 0.4, 0.2, MAT.woodDark, cx, 4.72, zz));
+      }
+      // 기둥 위 대들보 — 지붕 폭 방향으로 지붕을 받치는 보
+      gate.add(box(0.5, 0.46, 3.1, MAT.woodRed, cx, 6.0, 0));
+      gate.add(box(0.44, 0.3, 2.7, MAT.woodDark, cx, 6.34, 0));
+      for (const zz of [-1.35, 1.35]) {
+        gate.add(box(0.6, 0.34, 0.42, MAT.bronze, cx, 6.0, zz));
+      }
+      // 공포 — 기둥머리 위 3단 포작 (측면에서도 보이게)
+      for (let k = 0; k < 3; k++) {
+        const w = 0.86 - k * 0.1;
+        gate.add(box(w, 0.14, w * 0.62, k ? MAT.woodDark : MAT.woodRed, cx, 5.72 + k * 0.24, 0));
+        gate.add(box(w * 0.72, 0.1, w * 0.42, MAT.dancheong, cx, 5.82 + k * 0.24, 0));
+        // 좌우로 뻗는 살미
+        for (const ax of [-1, 1]) {
+          gate.add(box(0.2, 0.11, w * 0.5, MAT.woodDark, cx + ax * (w * 0.52), 5.74 + k * 0.24, 0));
+        }
+      }
     }
-    // 창방 · 평방 — 단청 띠
-    gate.add(box(8.6, 0.42, 0.5, MAT.woodRed, 0, 4.62, 0));
-    gate.add(box(8.9, 0.16, 0.56, MAT.dancheong, 0, 4.86, 0));
+    // 창방 · 평방 — 기둥 사이를 가로지르는 보 (기둥 밖으로 0.5씩 내밀어 측면에서도 두께가 보인다)
+    gate.add(box(9.6, 0.44, 0.54, MAT.woodRed, 0, 4.62, 0));
+    gate.add(box(9.9, 0.16, 0.6, MAT.dancheong, 0, 4.86, 0));
+    gate.add(box(9.7, 0.1, 0.62, MAT.bronze, 0, 4.44, 0));
+    // 측면 보강 — 기둥에서 비스듬히 뻗는 버팀목 (앞뒤 양쪽)
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.9, 0.22), MAT.woodRed);
+        brace.position.set(sx * (COLX + 0.36), 3.72, sz * 0.28);
+        brace.rotation.z = sx * -0.34;
+        gate.add(brace);
+        const brace2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.2, 0.16), MAT.woodDark);
+        brace2.position.set(sx * (COLX + 0.22), 4.16, sz * 0.42);
+        brace2.rotation.z = sx * -0.6;
+        gate.add(brace2);
+      }
+    }
+    // 평방 위 소로 · 포벽
     gate.add(box(7.6, 0.34, 0.44, MAT.woodRed, 0, 5.42, 0));
     gate.add(box(7.9, 0.14, 0.5, MAT.dancheong, 0, 5.62, 0));
-    // 공포 — 기둥 위 반복 목조
-    for (const sx of [-1, 1]) {
-      for (let k = -1; k <= 1; k++) {
-        gate.add(box(0.5, 0.14, 0.34, MAT.woodDark, sx * 3.9 + k * 0.62, 5.78, 0));
-        gate.add(box(0.34, 0.12, 0.28, MAT.dancheong, sx * 3.9 + k * 0.62, 5.92, 0));
-      }
-    }
     // 현판
-    gate.add(box(2.4, 0.98, 0.18, MAT.woodDark, 0, 5.1, 0.3));
-    gate.add(box(2.06, 0.12, 0.22, MAT.gold, 0, 5.56, 0.32));
+    gate.add(box(2.5, 1.0, 0.2, MAT.woodDark, 0, 5.12, 0.36));
+    gate.add(box(2.16, 0.12, 0.24, MAT.gold, 0, 5.58, 0.38));
+    {
+      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.72), new THREE.MeshStandardMaterial({
+        map: plaqueTexture('無 名 門'), roughness: 0.55, metalness: 0.1,
+      }));
+      plaque.position.set(0, 5.12, 0.47);
+      gate.add(plaque);
+    }
     // 지붕
-    const rs = curvedRoofSurface({ W: 5.3, D: 2.15, H: 1.3, lift: 0.72, ridge: 0.26, segU: 34, segV: 14, shrink: 0.48 });
+    const rs = curvedRoofSurface({ W: 5.3, D: 2.95, H: 1.45, lift: 0.8, ridge: 0.26, segU: 34, segV: 16, shrink: 0.5 });
     const rm = new THREE.Mesh(rs.geo, MAT.roof);
     rm.position.y = 6.02;
     rm.castShadow = true; rm.receiveShadow = true;
     gate.add(rm);
     buildEaves(gate, rs, 6.02, { rafters: 16, drop: 0.2, sides: 4 });
     const eave = rs.eave.map((p) => p.clone().setY(p.y + 5.94));
-    gate.add(tube([...eave, eave[0]], 0.09, MAT.woodDark, 5, 130));
-    gate.add(tube(rs.ridgePts.map((p) => p.clone().setY(p.y + 6.14)), 0.13, MAT.roofRidge, 6, 20));
+    gate.add(tube([...eave, eave[0]], 0.1, MAT.woodDark, 5, 130));
+    gate.add(tube(rs.ridgePts.map((p) => p.clone().setY(p.y + 6.14)), 0.14, MAT.roofRidge, 6, 20));
     for (const pts of rs.corners) {
       const cp = pts.map((p) => p.clone().setY(p.y + 6.06));
-      gate.add(tube(cp, 0.085, MAT.roofRidge, 5, 22));
+      gate.add(tube(cp, 0.09, MAT.roofRidge, 5, 22));
       const tip = cp[cp.length - 1];
       const fin = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.36, 5), MAT.bronze);
       fin.position.copy(tip).add(new THREE.Vector3(0, 0.22, 0));
@@ -1205,6 +1375,17 @@ function buildTemple(scene) {
     // 앞 계단 · 판석
     for (let i = 0; i < 3; i++) {
       gate.add(box(6.4, 0.16, 0.8, MAT.paving, 0, 0.08 + i * 0.13, 2.2 + i * 0.55));
+    }
+    // 문 위 등롱
+    for (const sx of [-1, 1]) {
+      const holder = new THREE.Group();
+      holder.position.set(sx * 2.9, 5.55, 0);
+      holder.add(cyl(0.012, 0.012, 0.5, 4, MAT.rope, 0, -0.25, 0));
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), MAT.lanternGlow);
+      lamp.scale.set(1, 1.25, 1);
+      lamp.position.y = -0.62;
+      holder.add(lamp);
+      gate.add(holder);
     }
     g.add(gate);
   }
@@ -1669,19 +1850,19 @@ function buildWater(scene) {
         dhz += (nn2 - 0.5) * 0.34 + (nn1 - 0.5) * 0.2;
         vec3 N = normalize(vec3(-dhx, 1.0, -dhz));
         vec3 V = normalize(cameraPosition - vWPos);
-        float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
+        float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
 
         float w = fbm(gp * 0.34 + vec2(t*0.05, t*0.04)) * 0.6 + fbm(gp * 1.2 - vec2(t*0.08, t*0.06)) * 0.4;
         vec3 base = mix(uShallow, uDeep, smoothstep(0.05, 1.5, vDepth));
         base = mix(base, base * 1.35, w * 0.25);
-        vec3 skyCol = mix(uSky, uSkyHi, 0.2) * 0.55;
-        vec3 col = mix(base, skyCol, clamp(fres * 0.5 + 0.04, 0.0, 0.5));
+        vec3 skyCol = mix(uSky, uSkyHi, 0.25) * 0.42;
+        vec3 col = mix(base, skyCol, clamp(fres * 0.34 + 0.03, 0.0, 0.34));
         // 태양 길 — 반짝임
         vec3 R = reflect(-V, N);
         float spec = pow(max(dot(R, normalize(uSunDir)), 0.0), 130.0);
-        col += vec3(1.0, 0.87, 0.66) * spec * 1.1;
+        col += vec3(1.0, 0.87, 0.66) * spec * 0.55;
         float glint = smoothstep(0.74, 0.99, w) * pow(max(dot(R, normalize(uSunDir)), 0.0), 22.0);
-        col += vec3(1.0, 0.9, 0.72) * glint * 0.5;
+        col += vec3(1.0, 0.9, 0.72) * glint * 0.28;
         // 물가 거품 · 젖은 돌빛
         float foam = smoothstep(0.34, 0.0, vDepth) * (0.55 + 0.45 * sin(gp.x * 2.4 + gp.y * 1.7 + t * 1.5));
         col = mix(col, vec3(0.8, 0.8, 0.72), clamp(foam, 0.0, 1.0) * 0.3);
@@ -1847,7 +2028,7 @@ function buildInstanced(scene) {
   }
 
   /* 풀 */
-  for (let i = 0; i < 34000; i++) {
+  for (let i = 0; i < 70000; i++) {
     const x = (rnd() * 2 - 1) * 270, z = (rnd() * 2 - 1) * 270;
     if (pathDist(x, z) < 1.9) continue;
     if (Math.hypot(x, z) < 23.5) continue;
@@ -1856,8 +2037,8 @@ function buildInstanced(scene) {
     const sl = slopeAt(x, z);
     if (sl > 0.40) continue;
     const y = heightAt(x, z);
-    const s = 0.55 + rnd() * 0.75;
-    const t = 0.66 + rnd() * 0.42;
+    const s = 0.42 + Math.pow(rnd(), 1.6) * 0.95;
+    const t = 0.68 + rnd() * 0.44;
     push('grass', x, y - 0.06, z, s * (0.85 + rnd() * 0.4), s * (0.7 + rnd() * 0.6), s * (0.85 + rnd() * 0.4), rnd() * 6.28, tint(0.82 * t, 0.94 * t, 0.62 * t));
   }
 
@@ -2163,7 +2344,7 @@ function buildAtmosphere(scene) {
   scene.add(fireflies);
 
   // 낙엽
-  const leafCount = 320;
+  const leafCount = 520;
   const lp = new Float32Array(leafCount * 3);
   const lc = new Float32Array(leafCount * 3);
   const leafData = [];
@@ -2180,11 +2361,34 @@ function buildAtmosphere(scene) {
   lgeo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
   lgeo.setAttribute('color', new THREE.BufferAttribute(lc, 3));
   const leaves = new THREE.Points(lgeo, new THREE.PointsMaterial({
-    size: 0.34, map: TEX.glow, vertexColors: true, transparent: true, opacity: 0.85,
+    size: 0.42, map: TEX.glow, vertexColors: true, transparent: true, opacity: 0.9,
     depthWrite: false, sizeAttenuation: true, alphaTest: 0.15,
   }));
   leaves.frustumCulled = false;
   scene.add(leaves);
+
+  // 검기 먼지 — 플레이어 주변을 천천히 떠도는 미세 입자
+  const dustCount = 260;
+  const dp = new Float32Array(dustCount * 3);
+  const dc = new Float32Array(dustCount * 3);
+  const dustData = [];
+  for (let i = 0; i < dustCount; i++) {
+    dustData.push({
+      x: (rnd() * 2 - 1) * 30, y: 0.4 + rnd() * 9, z: (rnd() * 2 - 1) * 30,
+      ph: rnd() * 6.28, sp: 0.15 + rnd() * 0.5, a: 0.3 + rnd() * 0.7,
+    });
+    const c = new THREE.Color().setHSL(0.11 + rnd() * 0.05, 0.45, 0.72 + rnd() * 0.2);
+    dc[i * 3] = c.r; dc[i * 3 + 1] = c.g; dc[i * 3 + 2] = c.b;
+  }
+  const dgeo = new THREE.BufferGeometry();
+  dgeo.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+  dgeo.setAttribute('color', new THREE.BufferAttribute(dc, 3));
+  const dust = new THREE.Points(dgeo, new THREE.PointsMaterial({
+    size: 0.14, map: TEX.glow, vertexColors: true, transparent: true, opacity: 0.75,
+    depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  }));
+  dust.frustumCulled = false;
+  scene.add(dust);
 
   // 제단 불씨
   const emberCount = 110;
@@ -2205,7 +2409,7 @@ function buildAtmosphere(scene) {
   embers.frustumCulled = false;
   scene.add(embers);
 
-  return { mists, fireflies, flyData, leaves, leafData, embers, emberData };
+  return { mists, fireflies, flyData, leaves, leafData, dust, dustData, embers, emberData };
 }
 
 /* ═══════════════════════════════════════════════════════ */
@@ -2215,8 +2419,8 @@ export class World {
     this.renderer = renderer;
     makeMaterials();
 
-    const fogCol = new THREE.Color(0xc3ae92);
-    scene.fog = new THREE.FogExp2(fogCol, 0.0029);
+    const fogCol = new THREE.Color(0xa99b86);
+    scene.fog = new THREE.FogExp2(fogCol, 0.0021);
     U.fogColor.value.copy(fogCol);
 
     const lights = buildSky(scene);
@@ -2366,6 +2570,16 @@ export class World {
       lp.setXYZ(i, d.x + playerPos.x, playerPos.y + d.y, d.z + playerPos.z);
     }
     lp.needsUpdate = true;
+
+    const dp = A.dust.geometry.attributes.position;
+    for (let i = 0; i < A.dustData.length; i++) {
+      const d = A.dustData[i];
+      const x = d.x + Math.sin(elapsed * 0.22 * d.sp + d.ph) * 2.6;
+      const y = d.y + Math.sin(elapsed * 0.31 * d.sp + d.ph * 1.4) * 1.3;
+      const z = d.z + Math.cos(elapsed * 0.19 * d.sp + d.ph) * 2.6;
+      dp.setXYZ(i, playerPos.x + x, playerPos.y + y, playerPos.z + z);
+    }
+    dp.needsUpdate = true;
 
     const ep = A.embers.geometry.attributes.position;
     for (let i = 0; i < A.emberData.length; i++) {
