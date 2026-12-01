@@ -358,46 +358,47 @@ function buildSky(scene) {
     { R: 820, base: -60, h: 222, low: 0x637182, high: 0x465264, seed: 9.3, rough: 1.3, alpha: 1 },
     { R: 680, base: -60, h: 182, low: 0x4c5765, high: 0x333d4a, seed: 15.1, rough: 1.7, alpha: 1 },
   ];
-  for (const L of layers) {
-    const seg = 384;
-    const pos = [];
-    const col = [];
-    const idx = [];
-    const base = L.base;
-    const lowC = new THREE.Color(L.low);
-    const highC = new THREE.Color(L.high);
-    const p1 = L.seed * 2.1, p2 = L.seed * 5.3, p3 = L.seed * 1.3, p4 = L.seed * 3.7;
-    const ridgeAt = (a) => {
-      // 여러 주기의 사인 능선 + 노이즈 — 뾰족한 봉우리와 완만한 안부가 번갈아
-      const s1 = Math.sin(a * 2.0 + p1) * 0.20 + Math.sin(a * 3.7 + p2) * 0.13;
-      const s2 = Math.sin(a * 6.1 + p3) * 0.085 + Math.sin(a * 9.7 + p4) * 0.05;
-      const n = fbm(Math.cos(a) * 2.6 + L.seed, Math.sin(a) * 2.6 - L.seed, 3) * 0.2;
-      const s3 = Math.pow(Math.abs(Math.sin(a * 4.3 + p2 * 0.7)), 9) * 0.30 * L.rough;
-      const s4 = Math.pow(Math.abs(Math.sin(a * 7.9 + p1 * 1.7)), 13) * 0.22 * L.rough;
-      return Math.max(0.06, 0.44 + s1 + s2 + n + s3 + s4);
-    };
-    for (let i = 0; i <= seg; i++) {
-      const a = (i / seg) * Math.PI * 2;
-      const y = L.h * ridgeAt(a);
-      const x = Math.cos(a) * L.R, z = Math.sin(a) * L.R;
-      pos.push(x, base, z); pos.push(x, y, z);
-      const r = ridgeAt(a) / 0.9;
-      const cLow = lowC.clone().lerp(new THREE.Color(0xd8cfbe), 0.5);
-      const cHigh = highC.clone().multiplyScalar(0.94 + Math.min(0.2, r * 0.16));
-      col.push(cLow.r, cLow.g, cLow.b);
-      col.push(cHigh.r, cHigh.g, cHigh.b);
-    }
-    for (let i = 0; i < seg; i++) {
-      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-      idx.push(a, c, b, b, c, d);
+  {
+    // 네 겹을 한 지오메트리로 병합 (먼 겹부터 그려 겹침이 자연스럽게)
+    const allPos = [], allCol = [], allIdx = [];
+    let vOff = 0;
+    for (const L of layers) {
+      const seg = 384;
+      const base = L.base;
+      const lowC = new THREE.Color(L.low);
+      const highC = new THREE.Color(L.high);
+      const p1 = L.seed * 2.1, p2 = L.seed * 5.3, p3 = L.seed * 1.3, p4 = L.seed * 3.7;
+      const ridgeAt = (a) => {
+        const s1 = Math.sin(a * 2.0 + p1) * 0.20 + Math.sin(a * 3.7 + p2) * 0.13;
+        const s2 = Math.sin(a * 6.1 + p3) * 0.085 + Math.sin(a * 9.7 + p4) * 0.05;
+        const n = fbm(Math.cos(a) * 2.6 + L.seed, Math.sin(a) * 2.6 - L.seed, 3) * 0.2;
+        const s3 = Math.pow(Math.abs(Math.sin(a * 4.3 + p2 * 0.7)), 9) * 0.30 * L.rough;
+        const s4 = Math.pow(Math.abs(Math.sin(a * 7.9 + p1 * 1.7)), 13) * 0.22 * L.rough;
+        return Math.max(0.06, 0.44 + s1 + s2 + n + s3 + s4);
+      };
+      for (let i = 0; i <= seg; i++) {
+        const a = (i / seg) * Math.PI * 2;
+        const y = L.h * ridgeAt(a);
+        const x = Math.cos(a) * L.R, z = Math.sin(a) * L.R;
+        allPos.push(x, base, z, x, y, z);
+        const r = ridgeAt(a) / 0.9;
+        const cLow = lowC.clone().lerp(new THREE.Color(0xd8cfbe), 0.5);
+        const cHigh = highC.clone().multiplyScalar(0.94 + Math.min(0.2, r * 0.16));
+        allCol.push(cLow.r, cLow.g, cLow.b, cHigh.r, cHigh.g, cHigh.b);
+      }
+      for (let i = 0; i < seg; i++) {
+        const a = vOff + i * 2, b = a + 1, c = a + 2, d = a + 3;
+        allIdx.push(a, c, b, b, c, d);
+      }
+      vOff += (seg + 1) * 2;
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setIndex(idx);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(allPos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(allCol, 3));
+    geo.setIndex(allIdx);
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false });
     const mesh = new THREE.Mesh(geo, m);
-    mesh.renderOrder = -16 - layers.indexOf(L);
+    mesh.renderOrder = -16;
     mesh.frustumCulled = false;
     scene.add(mesh);
     rings.push(mesh);
