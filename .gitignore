@@ -6,3 +6,5 @@ verify_result.json
 *.py
 __pycache__/
 *.log
+shots/
+browser/

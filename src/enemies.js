@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { groundHeight, heightAt, TEX } from './world.js';
 import { clothMaterial } from './pbr.js';
-import { mergeDirect, mergeSubtree, capsule, box, cyl, plate, tube, displaceGeometry, valueNoise3 } from './util.js';
+import { mergeDirect, mergeSubtree, capsule, box, cyl, plate, tube, displaceGeometry, valueNoise3, bakeMerged } from './util.js';
 
 /* ═══════════════════════════════════════════════════════════════
    적 — 타락한 수호자 · 그림자 창병 · 제단의 수호신
@@ -37,6 +37,8 @@ function consolidate(root) {
     [M.glowEye, M.glowRed],
     [M.boneDark, M.bone],
     [M.clothRed, M.cloth],
+    [M.stone, M.plate],
+    [M.stoneDark, M.plateDark],
   ]);
   root.traverse((o) => {
     if (!o.isMesh) return;
@@ -110,6 +112,22 @@ function makeGuardian() {
     crack.rotation.z = (Math.random() - 0.5) * 0.9;
     torso.add(crack);
   }
+  // 투구 갈기 · 코받이 — 상징적인 실루엣
+  {
+    const crest = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.05, 0.4, 5), M.bone);
+    crest.position.set(0, 0.2, -0.02);
+    crest.rotation.x = -0.16;
+    head.add(crest);
+    for (let k = 0; k < 5; k++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.16 + k * 0.02, 4), M.bone);
+      spike.position.set(0, 0.2 + k * 0.055, -0.03 - k * 0.02);
+      spike.rotation.x = -0.5 - k * 0.16;
+      head.add(spike);
+    }
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.19, 0.05), M.plateDark);
+    nose.position.set(0, -0.02, 0.2);
+    head.add(nose);
+  }
   // 어깨 갑주
   for (const sx of [-1, 1]) {
     const pad = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), M.plateDark);
@@ -122,6 +140,14 @@ function makeGuardian() {
       spike.position.set(sx * (0.42 + k * 0.04), 0.76 + k * 0.05, -0.1 + k * 0.11);
       spike.rotation.z = sx * (0.4 + k * 0.18);
       torso.add(spike);
+    }
+    // 겹쳐진 어깨판 — 금장 모서리
+    for (let k = 0; k < 2; k++) {
+      const lame = plate(0.32 - k * 0.03, 0.14, 0.04, M.plate, 0.03);
+      lame.position.set(sx * (0.36 + k * 0.03), 0.47 - k * 0.11, 0.02);
+      lame.rotation.set(0.1, 0, sx * 0.34);
+      torso.add(lame);
+      torso.add(box(0.32 - k * 0.03, 0.02, 0.05, M.gold, sx * (0.36 + k * 0.03), 0.41 - k * 0.11, 0.03));
     }
   }
   // 목 · 투구
@@ -174,17 +200,66 @@ function makeGuardian() {
   };
   const armR = makeArm(1), armL = makeArm(-1);
 
-  // 대검 — 발광 홈 · 룬
+  // 대검 — 홈이 파인 검신 · 뿔 코등이 · 발광 룬
   const sword = new THREE.Group();
   armR.hand.add(sword);
   sword.rotation.x = Math.PI;
-  sword.add(cyl(0.038, 0.044, 0.32, 8, M.rust, 0, 0.06, 0));
-  sword.add(box(0.38, 0.07, 0.1, M.gold, 0, 0.22, 0));
-  sword.add(box(0.2, 1.4, 0.05, M.metal, 0, 0.95, 0));
-  const edge = box(0.045, 1.36, 0.02, M.glowRed, 0.11, 0.95, 0);
-  sword.add(edge);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.26, 4), M.metal);
-  tip.position.y = 1.72; tip.rotation.y = Math.PI / 4; sword.add(tip);
+  // 자루 — 감긴 손잡이 + 금장 고리
+  sword.add(cyl(0.036, 0.042, 0.34, 8, M.rust, 0, -0.02, 0));
+  for (let k = 0; k < 5; k++) {
+    const wrapRing = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.008, 4, 9), M.gold);
+    wrapRing.rotation.x = Math.PI / 2;
+    wrapRing.position.y = -0.15 + k * 0.06;
+    sword.add(wrapRing);
+  }
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), M.bone);
+  pommel.position.y = -0.2;
+  pommel.scale.set(1, 0.8, 1);
+  sword.add(pommel);
+  // 코등이 — 좌우로 뻗은 뿔 + 중앙 보주
+  sword.add(box(0.46, 0.055, 0.1, M.gold, 0, 0.15, 0));
+  for (const sx of [-1, 1]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.3, 5), M.bone);
+    horn.position.set(sx * 0.24, 0.23, 0);
+    horn.rotation.z = sx * -0.85;
+    sword.add(horn);
+  }
+  sword.add(box(0.09, 0.09, 0.09, M.glowRed, 0, 0.15, 0.055));
+
+  // 검신 — 테이퍼진 날 + 홈 + 발광 룬
+  {
+    const L = 1.62, W0 = 0.135, W1 = 0.09;
+    const shape = new THREE.Shape();
+    shape.moveTo(-W0, 0);
+    shape.lineTo(-W1, L * 0.86);
+    shape.lineTo(-W1 * 0.35, L * 0.985);
+    shape.lineTo(0, L);
+    shape.lineTo(W1 * 0.35, L * 0.985);
+    shape.lineTo(W1, L * 0.86);
+    shape.lineTo(W0, 0);
+    shape.lineTo(W0 * 0.55, -0.05);
+    shape.lineTo(-W0 * 0.55, -0.05);
+    shape.closePath();
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.036, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 2,
+    });
+    g.translate(0, 0.18, -0.018);
+    const blade = new THREE.Mesh(g, M.metal);
+    blade.castShadow = true;
+    sword.add(blade);
+    // 중앙 홈 — 어두운 골 + 발광 심
+    sword.add(box(0.05, L * 0.72, 0.03, M.plateDark, 0, 0.2 + L * 0.42, 0));
+    sword.add(box(0.022, L * 0.68, 0.036, M.glowRed, 0, 0.22 + L * 0.42, 0));
+    // 날 끝 발광
+    sword.add(box(0.02, L * 0.55, 0.012, M.glowRed, W1 * 0.8, 0.2 + L * 0.45, 0));
+    sword.add(box(0.02, L * 0.55, 0.012, M.glowRed, -W1 * 0.8, 0.2 + L * 0.45, 0));
+    // 룬 새김 — 검신 아래쪽
+    for (let k = 0; k < 5; k++) {
+      const rune = box(0.016, 0.07, 0.045, M.glowRed, (k % 2 ? 1 : -1) * 0.05, 0.32 + k * 0.07, 0);
+      rune.rotation.z = (k % 2 ? 1 : -1) * 0.3;
+      sword.add(rune);
+    }
+  }
 
   // 다리
   const makeLeg = (sx) => {
@@ -217,6 +292,36 @@ function makeGuardian() {
     rag.rotation.y = -a;
     hips.add(rag);
   }
+  // 허리띠 — 가죽 + 금장 버클
+  {
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.11, 14), M.rust);
+    belt.position.y = 0.02;
+    hips.add(belt);
+    hips.add(box(0.16, 0.13, 0.06, M.gold, 0, 0.02, 0.3));
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), M.glowRed);
+    gem.position.set(0, 0.02, 0.34);
+    hips.add(gem);
+    // 허리 갑옷 조각 (테셋) — 둘레로 늘어뜨린 판
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + 0.4;
+      const lame = plate(0.22, 0.4, 0.035, M.plateDark, 0.02);
+      lame.position.set(Math.cos(a) * 0.3, -0.24, Math.sin(a) * 0.3);
+      lame.rotation.set(0.16, -a + Math.PI / 2, 0);
+      hips.add(lame);
+    }
+  }
+  // 망토 — 등 뒤로 흐르는 천
+  {
+    const capeGeo = new THREE.PlaneGeometry(0.9, 1.5, 5, 8);
+    capeGeo.translate(0, -0.75, 0);
+    const capeMat = clothMaterial(new THREE.MeshStandardMaterial(), { color: 0x4c1a15, roughness: 0.95, hem: 1.4, key: 'gcape' });
+    const cape = new THREE.Mesh(capeGeo, capeMat);
+    cape.position.set(0, 0.72, -0.22);
+    cape.rotation.x = 0.12;
+    cape.castShadow = false;
+    torso.add(cape);
+  }
+
   // 가슴 코어
   const core = new THREE.Sprite(new THREE.SpriteMaterial({
     map: TEX.glow, color: 0xff4a2a, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false,
@@ -229,7 +334,7 @@ function makeGuardian() {
   mergeSubtree(hips, [torso, legR.hip, legL.hip, skirt]);
   mergeSubtree(torso, [head, armR.sh, armL.sh]);
   mergeSubtree(head, []);
-  for (const a of [armR, armL]) { mergeSubtree(a.sh, [a.el]); mergeSubtree(a.el, [a.hand]); }
+  for (const a of [armR, armL]) { mergeSubtree(a.sh, [a.el]); mergeSubtree(a.el, []); }
   for (const l of [legR, legL]) { mergeSubtree(l.hip, [l.kn]); mergeSubtree(l.kn, []); }
   // 팔·다리는 그림자 제외 (실루엣만 본체가 만든다)
   for (const a of [armR, armL]) { a.sh.traverse((o) => { if (o.isMesh) o.castShadow = false; }); }
@@ -312,7 +417,7 @@ function makeSpear() {
   mergeSubtree(hips, [torso, legR.hip, legL.hip, skirt]);
   mergeSubtree(torso, [head, armR.sh, armL.sh]);
   mergeSubtree(head, []);
-  for (const a of [armR, armL]) { mergeSubtree(a.sh, [a.el]); mergeSubtree(a.el, [a.hand]); }
+  for (const a of [armR, armL]) { mergeSubtree(a.sh, [a.el]); mergeSubtree(a.el, []); }
   for (const l of [legR, legL]) { mergeSubtree(l.hip, [l.kn]); mergeSubtree(l.kn, []); }
   for (const a of [armR, armL]) { a.sh.traverse((o) => { if (o.isMesh) o.castShadow = false; }); }
   for (const l of [legR, legL]) { l.hip.traverse((o) => { if (o.isMesh) o.castShadow = false; }); }
@@ -477,7 +582,7 @@ function makeBoss() {
   mergeSubtree(hips, [torso, legR.hip, legL.hip]);
   mergeSubtree(torso, [head, armR.sh, armL.sh, cape]);
   mergeSubtree(head, []);
-  for (const a of [armR, armL]) { mergeSubtree(a.sh, [a.el]); mergeSubtree(a.el, [a.hand]); }
+  for (const a of [armR, armL]) { mergeSubtree(a.sh, [a.el]); mergeSubtree(a.el, []); }
   for (const l of [legR, legL]) { mergeSubtree(l.hip, [l.kn]); mergeSubtree(l.kn, []); }
   return { root, body, hips, torso, head, armR, armL, legR, legL, sword: axe, skirt: cape, runeRing: ring, aura };
 }
@@ -517,6 +622,11 @@ export class Enemy {
     this.root.rotation.y = this.yaw;
     // 적은 발밑 블롭 그림자를 쓰므로 실시간 그림자 캐스터에서 제외 (드로우콜 절감)
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    // 원거리 LOD — 정지 자세를 구운 프록시 (재질 수만큼만 드로우)
+    this.farProxy = bakeMerged(this.root, { castShadow: false });
+    this.farProxy.visible = false;
+    this.root.add(this.farProxy);
+    this.farMode = false;
     manager.scene.add(this.root);
 
     this.shadow = new THREE.Mesh(
@@ -618,6 +728,15 @@ export class Enemy {
     const toP = this._v.copy(player.pos).sub(this.pos);
     toP.y = 0;
     const dist = toP.length();
+
+    // 원거리 LOD 전환 — 46m 밖은 프록시 1세트로
+    const wantFar = dist > 36 && this.state !== 'windup' && this.state !== 'strike';
+    if (wantFar !== this.farMode) {
+      this.farMode = wantFar;
+      this.rig.body.visible = !wantFar;
+      this.farProxy.visible = wantFar;
+      if (this.rig.core) this.rig.core.visible = !wantFar;
+    }
     const inAggro = dist < cfg.aggro && player.alive;
     if (inAggro) this.engaged = true;
 
@@ -733,7 +852,7 @@ export class Enemy {
     this.shadow.position.set(this.pos.x, this.pos.y + 0.02, this.pos.z);
     this.tele.position.set(this.pos.x, this.pos.y + 0.06, this.pos.z);
 
-    this.animate(dt, moveSpeed);
+    if (!this.farMode) this.animate(dt, moveSpeed);
 
     this.barPos.set(this.pos.x, this.pos.y + cfg.height + 0.45, this.pos.z);
     this.viewDist = dist;

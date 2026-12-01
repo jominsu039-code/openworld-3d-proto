@@ -150,6 +150,41 @@ export function mergeDirect(group, { castShadow = true, receiveShadow = true } =
   return group;
 }
 
+
+/* 정지 자세를 한 번 구워 재질별 메쉬 몇 개로 만든다 — 원거리 LOD 프록시 */
+export function bakeMerged(group, { castShadow = false } = {}) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const buckets = new Map();
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    if (Array.isArray(o.material)) return;
+    if (!o.geometry) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const keep = ['position', 'normal', 'uv'];
+    if (o.material.vertexColors) keep.push('color');
+    for (const name of Object.keys(g.attributes)) if (!keep.includes(name)) g.deleteAttribute(name);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const key = o.material.uuid;
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, geos: [] });
+    buckets.get(key).geos.push(g);
+  });
+  const out = new THREE.Group();
+  for (const { mat, geos } of buckets.values()) {
+    const merged = mergeBufferGeometries(geos);
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat);
+    m.castShadow = castShadow;
+    m.receiveShadow = false;
+    m.userData.isProxy = true;
+    out.add(m);
+  }
+  return out;
+}
+
 /* ── 기본 도형 ─────────────────────────────────────── */
 export function box(w, h, d, mat, x = 0, y = 0, z = 0, ry = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);

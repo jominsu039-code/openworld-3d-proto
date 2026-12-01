@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { groundHeight, heightAt, POND, POND_Y } from './world.js';
 import { U, TEX, clothMaterial, pbrMat } from './pbr.js';
-import { mergeDirect, mergeSubtree, capsule, box, cyl } from './util.js';
+import { mergeDirect, mergeSubtree, capsule, box, cyl, tube } from './util.js';
 
 /* ═══════════════════════════════════════════════════════════════
    검객 — 다관절 무사 모델 + 3C 컨트롤러 + 프레임 데이터 전투
@@ -70,30 +70,51 @@ function buildSwordsman() {
   const skirt = new THREE.Group();
   skirt.position.y = 0.02;
   hips.add(skirt);
-  const skirtGeo = new THREE.CylinderGeometry(0.215, 0.275, 0.62, 20, 10, true);
+  const skirtGeo = new THREE.CylinderGeometry(0.215, 0.315, 0.72, 22, 12, true);
   {
     const p = skirtGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const a = Math.atan2(z, x);
-      const pleat = 1 + Math.cos(a * 12) * 0.05;
-      const front = Math.max(0, Math.sin(a)) * 0.06 * clamp((0.39 - y) / 0.78, 0, 1);
-      p.setXYZ(i, x * pleat, y, z * pleat + front);
+      const pleat = 1 + Math.cos(a * 14) * 0.045;
+      const drop = clamp((0.36 - y) / 0.72, 0, 1);
+      // 앞은 살짝 갈라지고 뒤는 길게 늘어진다
+      const front = Math.max(0, Math.sin(a)) * 0.07 * drop;
+      const back = Math.max(0, -Math.sin(a)) * 0.05 * drop;
+      p.setXYZ(i, x * pleat * (1 + drop * 0.1), y - back * 0.6, z * pleat + front - back);
     }
     skirtGeo.computeVertexNormals();
   }
-  const robeCloth = clothMaterial(robe, { color: 0x33506c, roughness: 0.95, hem: 0.78, key: 'robe' });
+  const robeCloth = clothMaterial(robe, { color: 0x33506c, roughness: 0.95, hem: 0.86, key: 'robe' });
   const skirtMesh = new THREE.Mesh(skirtGeo, robeCloth);
-  skirtMesh.position.y = -0.31;
+  skirtMesh.position.y = -0.36;
   skirtMesh.castShadow = true;
   skirt.add(skirtMesh);
-  const hemBand = new THREE.Mesh(new THREE.CylinderGeometry(0.277, 0.283, 0.045, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x8d3428, roughness: 0.9, side: THREE.DoubleSide }));
-  hemBand.position.y = -0.6;
+  const hemBand = new THREE.Mesh(new THREE.CylinderGeometry(0.318, 0.322, 0.055, 22, 1, true), new THREE.MeshStandardMaterial({ color: 0x8d3428, roughness: 0.9, side: THREE.DoubleSide }));
+  hemBand.position.y = -0.71;
   skirt.add(hemBand);
+  // 도포 뒷자락 — 더 길게 떨어지는 천
+  {
+    const backGeo = new THREE.PlaneGeometry(0.44, 0.5, 6, 8);
+    backGeo.translate(0, -0.25, 0);
+    const back = new THREE.Mesh(backGeo, clothMaterial(robe, { color: 0x2f4a64, roughness: 0.95, hem: 0.55, key: 'backskirt' }));
+    back.position.set(0, -0.62, -0.14);
+    back.rotation.x = 0.1;
+    back.castShadow = true;
+    skirt.add(back);
+  }
+  // 앞섶 — 좌우 겹치는 깃자락
+  for (const sx of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.66, 4, 8), robeLight);
+    panel.position.set(sx * 0.055, -0.36, 0.19);
+    panel.rotation.set(0.02, sx * 0.32, sx * 0.03);
+    panel.material.side = THREE.DoubleSide;
+    skirt.add(panel);
+  }
   // 안감 (밝은 속옷 자락)
-  const innerGeo = new THREE.CylinderGeometry(0.18, 0.25, 0.54, 16, 4, true);
+  const innerGeo = new THREE.CylinderGeometry(0.19, 0.27, 0.6, 16, 4, true);
   const inner = new THREE.Mesh(innerGeo, robeInner);
-  inner.position.y = -0.29;
+  inner.position.y = -0.33;
   inner.material.side = THREE.DoubleSide;
   skirt.add(inner);
 
@@ -109,16 +130,6 @@ function buildSwordsman() {
     skirt.add(m);
     sashes.push(m);
   }
-
-  /* 등에 멘 삿갓 */
-  const hatOnBack = new THREE.Group();
-  hatOnBack.position.set(0, 0.06, -0.33);
-  hatOnBack.rotation.set(1.57, 0.15, 0);
-  const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.14, 18, 1, true), straw);
-  hatOnBack.add(hatCone);
-  const hatRim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.022, 18, 1, true), straw);
-  hatOnBack.add(hatRim);
-  hips.add(hatOnBack);
 
   /* 상체 */
   const torso = new THREE.Group();
@@ -169,6 +180,23 @@ function buildSwordsman() {
     sleeve.material.side = THREE.DoubleSide;
     sleeve.castShadow = true;
     torso.add(sleeve);
+  }
+
+  /* 목덜미에 두른 어깨 전대 — 도포 위 겹침 */
+  {
+    const drapeGeo = new THREE.CylinderGeometry(0.245, 0.29, 0.3, 16, 2, true, -0.5, 3.2);
+    const drapeCloth = clothMaterial(robe, { color: 0x2d4863, roughness: 0.94, hem: 0.4, key: 'drape' });
+    const drape = new THREE.Mesh(drapeGeo, drapeCloth);
+    drape.position.set(0, 0.42, -0.01);
+    drape.castShadow = true;
+    torso.add(drape);
+    // 전대 금장 고리
+    for (const sx of [-1, 1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.008, 4, 10), brass);
+      ring.position.set(sx * 0.19, 0.38, 0.19);
+      ring.rotation.y = sx * 0.5;
+      torso.add(ring);
+    }
   }
 
   /* 목 · 머리 */
@@ -235,6 +263,40 @@ function buildSwordsman() {
     strand.position.set(sx * 0.11, 0.03, 0.03);
     strand.rotation.z = sx * 0.12;
     head.add(strand);
+  }
+
+  /* 삿갓 — 머리에 쓴 넓은 챙 짚모자 (무명 검객의 실루엣) */
+  const hatStraw = new THREE.MeshStandardMaterial({
+    map: TEX.straw, color: 0xd9bc82, roughness: 0.96, side: THREE.DoubleSide,
+    emissive: 0x2a1d0c, emissiveIntensity: 0.35,
+  });
+  const hatRimMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3c, roughness: 0.9 });
+  const hat = new THREE.Group();
+  hat.position.set(0, 0.175, -0.005);
+  hat.rotation.set(-0.07, 0.12, 0.03);
+  {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.395, 0.24, 26, 2, true), hatStraw);
+    cone.position.y = 0.1;
+    cone.castShadow = true;
+    hat.add(cone);
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.392, 0.016, 4, 26), hatRimMat);
+    brim.rotation.x = Math.PI / 2;
+    hat.add(brim);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), hatRimMat);
+    knob.position.y = 0.226;
+    hat.add(knob);
+    // 챙 안쪽 그릇
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.02, 24, 1, true), hatRimMat);
+    inner.position.y = 0.03;
+    hat.add(inner);
+  }
+  head.add(hat);
+  // 턱끈
+  for (const sx of [-1, 1]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 4), hatRimMat);
+    cord.position.set(sx * 0.1, -0.06, 0.06);
+    cord.rotation.z = sx * 0.18;
+    head.add(cord);
   }
 
   /* 팔 */
@@ -362,21 +424,85 @@ function buildSwordsman() {
   const legR = makeLeg(1);
   const legL = makeLeg(-1);
 
-  /* 허리 칼집 */
+  /* 허리 칼집 — 휘어진 자루 · 금장 · 새끼줄 */
   const scabbard = new THREE.Group();
-  scabbard.position.set(-0.2, 0.02, 0.02);
-  scabbard.rotation.set(0.4, 0, 0.5);
-  const scab = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.92, 0.03), lacquer);
-  scab.position.y = -0.42;
-  scabbard.add(scab);
-  scabbard.add(box(0.055, 0.06, 0.045, brass, 0, -0.02, 0));
-  scabbard.add(box(0.055, 0.05, 0.04, brass, 0, -0.84, 0));
+  scabbard.position.set(-0.2, 0.05, 0.05);
+  scabbard.rotation.set(0.34, 0.14, 0.44);
+  {
+    const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.5, 0.034), lacquer);
+    s1.position.y = -0.34;
+    s1.rotation.x = -0.06;
+    scabbard.add(s1);
+    const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.46, 0.03), lacquer);
+    s2.position.set(0.012, -0.78, 0.02);
+    s2.rotation.set(-0.12, 0, 0.03);
+    scabbard.add(s2);
+    // 코등이 쪽 입구 · 끝 장식
+    scabbard.add(box(0.068, 0.06, 0.048, brass, 0, -0.05, 0));
+    scabbard.add(box(0.062, 0.05, 0.044, brass, 0.014, -0.58, 0.01));
+    scabbard.add(box(0.058, 0.05, 0.04, brass, 0.02, -0.99, 0.03));
+    // 패용 고리
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.006, 4, 10), brass);
+    ring.position.set(0.03, -0.18, 0.02);
+    ring.rotation.y = Math.PI / 2;
+    scabbard.add(ring);
+    // 새끼줄 (사게오)
+    const cordPts = [
+      new THREE.Vector3(0.03, -0.18, 0.02),
+      new THREE.Vector3(0.1, -0.3, 0.06),
+      new THREE.Vector3(0.06, -0.46, 0.1),
+      new THREE.Vector3(-0.02, -0.52, 0.08),
+    ];
+    const cordMat = new THREE.MeshStandardMaterial({ color: 0x9c8a5e, roughness: 0.95 });
+    scabbard.add(tube(cordPts, 0.008, cordMat, 4, 12));
+    // 칼자루 (허리에서 비어져 나온 손잡이)
+    const hilt = new THREE.Group();
+    hilt.position.set(0, 0.16, 0);
+    hilt.rotation.x = 0.1;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.22, 8), wrap);
+    grip.position.y = 0.11;
+    hilt.add(grip);
+    for (let k = 0; k < 5; k++) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.029, 0.005, 4, 8), brass);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.02 + k * 0.045;
+      hilt.add(band);
+    }
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), brass);
+    pommel.position.y = 0.225;
+    pommel.scale.set(1, 0.8, 1);
+    hilt.add(pommel);
+    const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 12), leatherDark);
+    tsuba.position.y = 0.0;
+    hilt.add(tsuba);
+    scabbard.add(hilt);
+  }
   hips.add(scabbard);
+
+  /* 허리 장식 — 패영 끈과 노리개 */
+  {
+    const knot = new THREE.Group();
+    knot.position.set(0.16, 0.02, 0.16);
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 4, 12), sash);
+    loop.rotation.set(0.4, 0.3, 0.2);
+    knot.add(loop);
+    for (const [dx, len] of [[-0.03, 0.3], [0.03, 0.24]]) {
+      const strand = new THREE.Mesh(new THREE.PlaneGeometry(0.035, len, 2, 6), sash);
+      strand.position.set(dx, -len / 2 - 0.02, 0.01);
+      strand.rotation.set(0.15, 0, dx * 2);
+      strand.material.side = THREE.DoubleSide;
+      knot.add(strand);
+    }
+    const jade = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshStandardMaterial({ color: 0x4f8a6a, roughness: 0.35, metalness: 0.2 }));
+    jade.position.set(0.03, -0.3, 0.02);
+    knot.add(jade);
+    hips.add(knot);
+  }
 
   root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
 
   // 정적 부위 병합 (팔다리는 관절 그룹별로)
-  mergeSubtree(hips, [torso, legR.hip, legL.hip, skirt, hatOnBack, scabbard]);
+  mergeSubtree(hips, [torso, legR.hip, legL.hip, skirt, scabbard]);
   mergeSubtree(torso, [head, armR.shoulder, armL.shoulder]);
   mergeSubtree(head, []);
   for (const a of [armR, armL]) { mergeSubtree(a.shoulder, [a.elbow]); mergeSubtree(a.elbow, [a.hand]); mergeSubtree(a.hand, [sword]); }

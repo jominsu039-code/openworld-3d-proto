@@ -452,6 +452,129 @@ export function makeProceduralTextures() {
     g.putImageData(img, 0, 0);
     TEX.tileRibs = toTex(c);
   }
+  /* 처마 밑 따뜻한 반사광 — 서까래에 번지는 등불 빛 */
+  {
+    const c = canvas(256), g = c.getContext('2d');
+    const r = rng(6789);
+    g.fillStyle = '#000000';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 16; i++) {
+      const x = 20 + r() * 216, y = 20 + r() * 216, rad = 40 + r() * 90;
+      const grad = g.createRadialGradient(x, y, 0, x, y, rad);
+      grad.addColorStop(0, 'rgba(255,196,120,0.55)');
+      grad.addColorStop(0.45, 'rgba(255,150,70,0.18)');
+      grad.addColorStop(1, 'rgba(255,120,50,0)');
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    }
+    TEX.eaveGlow = toTex(c, { clamp: true });
+  }
+  /* 기와 처마 끝 — 둥근 막새 문양 */
+  {
+    const c = canvas(128), g = c.getContext('2d');
+    g.clearRect(0, 0, 128, 128);
+    g.fillStyle = 'rgba(60,62,66,1)';
+    g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(180,186,196,0.85)';
+    g.lineWidth = 5;
+    g.beginPath(); g.arc(64, 64, 44, 0, Math.PI * 2); g.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18);
+      g.lineTo(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40);
+      g.lineWidth = 4;
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(210,215,224,0.9)';
+    g.beginPath(); g.arc(64, 64, 12, 0, Math.PI * 2); g.fill();
+    crispAlpha(c, 90);
+    TEX.eaveTile = toTex(c, { clamp: true });
+  }
+  /* 단청 — 처마 서까래 끝 문양 (청록 바탕 황금 연화) */
+  {
+    const c = canvas(128), g = c.getContext('2d');
+    g.fillStyle = '#1f4e46'; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgba(217,180,92,0.9)'; g.lineWidth = 6;
+    g.strokeRect(6, 6, 116, 116);
+    g.fillStyle = '#b8452f';
+    g.beginPath(); g.arc(64, 64, 26, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#d9b45c';
+    g.beginPath(); g.arc(64, 64, 13, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(217,180,92,0.8)'; g.lineWidth = 4;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(64 + Math.cos(a) * 28, 64 + Math.sin(a) * 28);
+      g.lineTo(64 + Math.cos(a) * 46, 64 + Math.sin(a) * 46);
+      g.stroke();
+    }
+    TEX.rafterEnd = toTex(c, { clamp: true });
+  }
+  /* 짚 — 삿갓 챙의 결 */
+  {
+    const c = canvas(256), g = c.getContext('2d');
+    const r = rng(3312);
+    g.fillStyle = '#c8a86a';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 260; i++) {
+      const y = r() * 256;
+      const lum = 0.7 + r() * 0.6;
+      g.strokeStyle = `rgba(${Math.round(176 * lum)},${Math.round(146 * lum)},${Math.round(92 * lum)},0.55)`;
+      g.lineWidth = 0.8 + r() * 1.8;
+      g.beginPath();
+      g.moveTo(-4, y);
+      g.bezierCurveTo(80, y + (r() - 0.5) * 10, 170, y + (r() - 0.5) * 10, 260, y + (r() - 0.5) * 6);
+      g.stroke();
+    }
+    // 엮은 줄 — 원형 결
+    for (let k = 0; k < 7; k++) {
+      g.strokeStyle = 'rgba(120,92,52,0.35)';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(0, 18 + k * 36);
+      g.lineTo(256, 18 + k * 36);
+      g.stroke();
+    }
+    TEX.straw = toTex(c);
+  }
+  /* 단풍 잎 카드 (알파) */
+  {
+    const c = canvas(256), g = c.getContext('2d');
+    const r = rng(5521);
+    g.clearRect(0, 0, 256, 256);
+    const leaf = (x, y, s, hue) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(r() * Math.PI * 2);
+      const grad = g.createLinearGradient(-s, -s, s, s);
+      grad.addColorStop(0, `rgba(${hue[0]},${hue[1]},${hue[2]},1)`);
+      grad.addColorStop(1, `rgba(${hue[0] * 0.7 | 0},${hue[1] * 0.6 | 0},${hue[2] * 0.5 | 0},1)`);
+      g.fillStyle = grad;
+      // 단풍잎 5갈래
+      g.beginPath();
+      for (let k = 0; k < 5; k++) {
+        const a = -Math.PI / 2 + (k - 2) * 0.62;
+        const rr = s * (k === 2 ? 1.0 : 0.78);
+        g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        const a2 = a + 0.31;
+        g.lineTo(Math.cos(a2) * rr * 0.42, Math.sin(a2) * rr * 0.42);
+      }
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(255,220,170,0.35)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(0, s * 0.2); g.lineTo(0, s * 0.95); g.stroke();
+      g.restore();
+    };
+    const hues = [[214, 120, 46], [176, 74, 40], [232, 168, 58], [150, 96, 40]];
+    for (let i = 0; i < 190; i++) {
+      const a = r() * Math.PI * 2, rad = Math.pow(r(), 0.7) * 108;
+      leaf(128 + Math.cos(a) * rad, 128 + Math.sin(a) * rad * 0.85, 14 + r() * 18, hues[(r() * hues.length) | 0]);
+    }
+    crispAlpha(c, 80);
+    TEX.mapleLeaf = toTex(c);
+  }
   /* 등롱(종이) */
   {
     const c = canvas(128), g = c.getContext('2d');
@@ -531,8 +654,8 @@ export function terrainMaterial() {
     uN2: { value: pick('trail').normalMap }, uN3: { value: pick('cliff').normalMap },
     uR0: { value: pick('grass').roughnessMap }, uR1: { value: pick('forest').roughnessMap },
     uR2: { value: pick('trail').roughnessMap }, uR3: { value: pick('cliff').roughnessMap },
-    uScale: { value: 0.14 },
-    uMacro: { value: 0.0135 },
+    uScale: { value: 0.26 },
+    uMacro: { value: 0.024 },
     uTintA: { value: new THREE.Color(0x9aa873) },
     uTintB: { value: new THREE.Color(0x6f7f55) },
   };

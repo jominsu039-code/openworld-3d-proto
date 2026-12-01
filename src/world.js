@@ -70,16 +70,21 @@ export function heightAt(x, z) {
   const rim = smoothstep(150, 322, Math.hypot(x, z));
   h += rim * (34 + Math.abs(fbm(x * 0.0072, z * 0.0072, 3)) * 62);
   const rTemple = Math.hypot(x, z);
-  h = lerp(h, PLATEAU_Y, (1 - smoothstep(23, 34, rTemple)));
-  h = lerp(h, PLATEAU_Y, (1 - smoothstep(26, 132, rTemple)) * 0.84);
+  h = lerp(h, PLATEAU_Y, (1 - smoothstep(20, 58, rTemple)));
+  h = lerp(h, PLATEAU_Y, (1 - smoothstep(34, 150, rTemple)) * 0.86);
   const rAltar = Math.hypot(x, z + 136);
   h = lerp(h, ALTAR_Y - 0.25, (1 - smoothstep(16, 24, rAltar)));
   h = lerp(h, ALTAR_Y - 0.6, (1 - smoothstep(22, 60, rAltar)) * 0.92);
   // 제단 앞 진입로 — 남쪽 완만한 오르막
   const approach = Math.exp(-Math.pow(x / 16, 2)) * smoothstep(-150, -118, z) * smoothstep(-96, -118, z);
   h = lerp(h, Math.max(h, ALTAR_Y - 1.4 - Math.abs(z + 120) * 0.05), approach * 0.55);
+  // 연못 — 지형을 파내 물 높이 아래로 확실히 가라앉힌 그릇형
   const pd = Math.hypot(x - POND.x, z - POND.z);
-  h -= (1 - smoothstep(6, 28, pd)) * 7.2;
+  if (pd < 62) {
+    const t = clamp(pd / 26, 0, 1);
+    const bowl = POND_Y - 2.6 + 4.0 * t * t + Math.max(0, pd - 26) * 0.18;
+    h = lerp(h, bowl, 1 - smoothstep(19, 58, pd));
+  }
   // 고갯길 — 사원에서 제단으로 이어지는 능선
   const saddle = Math.exp(-Math.pow((x + 4) / 26, 2) - Math.pow((z + 62) / 44, 2));
   h -= saddle * 4.6;
@@ -105,6 +110,8 @@ export function groundHeight(x, z) {
   const ad = Math.hypot(x - ALTAR.x, z - ALTAR.z);
   if (ad < 15.2) y = Math.max(y, DAIS_Y);
   else if (ad < 17.2) y = Math.max(y, ALTAR_Y + 0.34);
+  // 물 — 수면 아래로는 빠지지 않고 얕게 잠기며 걷는다
+  if (Math.hypot(x - POND.x, z - POND.z) < 30) y = Math.max(y, POND_Y - 0.55);
   return y;
 }
 
@@ -139,12 +146,30 @@ function makeMaterials() {
   MAT.terrain = terrainMaterial();
 
   MAT.stone = pbrMat('stone2', { repeat: 1.5, color: 0xd8dde0, normalScale: 1.1, roughness: 0.93 });
+  MAT.stoneDrum = pbrMat('stone2', { repeat: 7.0, color: 0xc4cacd, normalScale: 1.35, roughness: 0.95 });
   MAT.stoneWarm = pbrMat('stone2', { repeat: 1.1, color: 0xf0efe8, normalScale: 0.95 });
   MAT.stoneDark = pbrMat('stone2', { repeat: 2.0, color: 0xa8adb2, normalScale: 1.2 });
   MAT.paving = pbrMat('roof2', { repeat: 2.0, color: 0xc2c8c8, normalScale: 1.0 });
   MAT.pavingBig = pbrMat('roof2', { repeat: 3.2, color: 0xb8c0c2, normalScale: 1.1 });
-  MAT.roof = pbrMat('roof2', { repeat: 1, color: 0xb6bec6, normalScale: 1.5, roughness: 0.7, metalness: 0.14, side: THREE.DoubleSide });
-  MAT.roofUnder = pbrMat('wood', { repeat: 3, color: 0x4a3a2c, side: THREE.DoubleSide });
+  MAT.roof = pbrMat('roof2', { repeat: 3.2, color: 0xb6bec6, normalScale: 1.5, roughness: 0.7, metalness: 0.14 });
+  MAT.roofUnder = pbrMat('wood', { repeat: 3, color: 0x6b4c31, side: THREE.DoubleSide });
+  MAT.roofUnder.emissive = new THREE.Color(0x2a1608);
+  MAT.roofUnder.emissiveIntensity = 0.55;
+  MAT.rafter = pbrMat('wood', { repeat: 4.0, color: 0xa87a49, normalScale: 1.2 });
+  MAT.rafter.emissive = new THREE.Color(0x321b09);
+  MAT.rafter.emissiveIntensity = 0.8;
+  MAT.rafterEnd = new THREE.MeshStandardMaterial({
+    map: TEX.rafterEnd, color: 0xffffff, roughness: 0.78,
+    emissive: 0x3a2410, emissiveIntensity: 0.75,
+  });
+  MAT.soffitWarm = new THREE.MeshBasicMaterial({
+    map: TEX.eaveGlow, transparent: true, opacity: 0.5, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  MAT.eaveTile = new THREE.MeshStandardMaterial({
+    map: TEX.eaveTile, transparent: true, alphaTest: 0.45, side: THREE.DoubleSide,
+    color: 0xcfd6de, roughness: 0.55, metalness: 0.25,
+  });
   MAT.roofRidge = new THREE.MeshStandardMaterial({ color: 0x2e3439, roughness: 0.45, metalness: 0.55 });
   MAT.wood = pbrMat('wood', { repeat: 2.2, color: 0xd6b183, normalScale: 1.1 });
   MAT.woodDark = pbrMat('wood', { repeat: 2.6, color: 0x7a5238, normalScale: 1.2 });
@@ -169,7 +194,17 @@ function makeMaterials() {
     emissive: 0x121a0c, emissiveIntensity: 0.8,
     polygonOffset: true, polygonOffsetFactor: 1,
   }), { strength: 0.045, freq: 1.15, base: 0.0, key: 'pine' });
+  MAT.pineCanopy = windMaterial(new THREE.MeshStandardMaterial({
+    color: 0x4d6b36, roughness: 0.94, metalness: 0.0,
+    emissive: 0x101a0b, emissiveIntensity: 0.75,
+  }), { strength: 0.035, freq: 1.1, base: 0.0, key: 'pinec' });
   MAT.bambooStalk = new THREE.MeshStandardMaterial({ color: 0x8d9460, roughness: 0.72 });
+  MAT.mapleLeaf = windMaterial(new THREE.MeshStandardMaterial({
+    map: TEX.mapleLeaf, color: 0xffffff, roughness: 0.86,
+    transparent: true, alphaTest: 0.42, side: THREE.DoubleSide,
+    emissive: 0x1c0e06, emissiveIntensity: 0.7,
+  }), { strength: 0.06, freq: 1.3, base: 0.0, key: 'maple' });
+  MAT.mapleTrunk = pbrMat('bark', { repeat: 1.8, color: 0x7a5c48, normalScale: 1.25 });
   MAT.bambooLeaf = windMaterial(new THREE.MeshStandardMaterial({
     map: TEX.bambooLeaf, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide,
     color: 0xdce6a0, roughness: 0.86,
@@ -177,8 +212,8 @@ function makeMaterials() {
   }), { strength: 0.075, freq: 1.45, base: 0.0, key: 'bamboo' });
   MAT.grass = windMaterial(new THREE.MeshStandardMaterial({
     map: TEX.grassTuft, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide,
-    color: 0xa9cc6c, roughness: 0.92,
-    emissive: 0x1a2611, emissiveIntensity: 1.0,
+    color: 0x93b45e, roughness: 0.92,
+    emissive: 0x16200e, emissiveIntensity: 0.9,
   }), { strength: 0.17, freq: 2.0, base: 0.0, key: 'grass' });
   MAT.reed = windMaterial(new THREE.MeshStandardMaterial({
     map: TEX.reed, transparent: true, alphaTest: 0.28, side: THREE.DoubleSide,
@@ -365,7 +400,7 @@ function buildSky(scene) {
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 460;
-  const S = 34;
+  const S = 22;
   sun.shadow.camera.left = -S; sun.shadow.camera.right = S;
   sun.shadow.camera.top = S; sun.shadow.camera.bottom = -S;
   sun.shadow.bias = -0.0008;
@@ -508,6 +543,305 @@ function plaqueTexture(text) {
   return t;
 }
 
+/* ── 처마 밑 — 서까래 · 도리 · 등불 반사광 ───────────────────────── */
+function buildEaves(group, surf, roofY, opt = {}) {
+  const per = opt.rafters ?? 24;
+  const drop = opt.drop ?? 0.26;
+  const sides = opt.sides ?? 4;
+  const lamps = opt.lights ?? false;
+
+  const soffit = new THREE.Mesh(curvedRoofSoffit(surf, drop), MAT.roofUnder);
+  soffit.position.y = roofY;
+  soffit.receiveShadow = true;
+  group.add(soffit);
+
+  // 처마 밑으로 번지는 따뜻한 등불 빛 (나무 결 위 가산 발광)
+  const glow = new THREE.Mesh(curvedRoofSoffit(surf, drop + 0.06), MAT.soffitWarm);
+  glow.position.y = roofY;
+  glow.userData.noMerge = true;
+  glow.renderOrder = 1;
+  group.add(glow);
+
+  const defs = [{ fn: (t) => [t, 1], n: per }, { fn: (t) => [t, -1], n: per }];
+  if (sides >= 4) {
+    defs.push({ fn: (t) => [1, t], n: Math.round(per * 0.7) }, { fn: (t) => [-1, t], n: Math.round(per * 0.7) });
+  }
+
+  for (const d of defs) {
+    for (let i = 0; i < d.n; i++) {
+      const t = -0.97 + (1.94 * i) / (d.n - 1);
+      const [u, v] = d.fn(t);
+      const [ex, ey, ez] = surf.P(u * 0.985, v * 0.985);
+      const [ix, iy, iz] = surf.P(u * 0.38, v * 0.38);
+      const a = new THREE.Vector3(ex, ey + roofY - drop * 0.92, ez);
+      const b = new THREE.Vector3(ix, iy + roofY - drop * 0.18, iz);
+      const len = a.distanceTo(b);
+      if (len < 0.22) continue;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.115, len), MAT.rafter);
+      beam.position.copy(a).lerp(b, 0.5);
+      beam.lookAt(a);
+      group.add(beam);
+      // 서까래 끝 — 단청 문양 마구리
+      const cap = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.15), MAT.rafterEnd);
+      cap.position.copy(a).lerp(b, 0.015);
+      const outward = a.clone().sub(b).normalize();
+      cap.lookAt(a.clone().add(outward));
+      group.add(cap);
+    }
+  }
+
+  // 도리 — 처마 안쪽 두 줄의 가로재
+  const loopAt = (f, seg = 30) => {
+    const pts = [];
+    for (let k = 0; k < seg; k++) {
+      const u = -f + (2 * f * k) / seg;
+      const [x, y, z] = surf.P(u, f);
+      pts.push(new THREE.Vector3(x, y + roofY - drop * 0.45, z));
+    }
+    for (let k = 0; k < seg; k++) {
+      const v = -f + (2 * f * k) / seg;
+      const [x, y, z] = surf.P(f, v);
+      pts.push(new THREE.Vector3(x, y + roofY - drop * 0.45, z));
+    }
+    for (let k = seg; k > 0; k--) {
+      const u = -f + (2 * f * k) / seg;
+      const [x, y, z] = surf.P(u, -f);
+      pts.push(new THREE.Vector3(x, y + roofY - drop * 0.45, z));
+    }
+    for (let k = seg; k > 0; k--) {
+      const v = -f + (2 * f * k) / seg;
+      const [x, y, z] = surf.P(-f, v);
+      pts.push(new THREE.Vector3(x, y + roofY - drop * 0.45, z));
+    }
+    return pts;
+  };
+  for (const [f, r] of [[0.9, 0.075], [0.66, 0.06]]) {
+    const pts = loopAt(f);
+    group.add(tube([...pts, pts[0]], r, MAT.woodDark, 5, 150));
+  }
+
+  // 공포 — 기둥머리 위 반복 목조 장식
+  {
+    const pts = loopAt(0.5, 18);
+    for (let i = 0; i < pts.length; i += 2) {
+      const p = pts[i];
+      group.add(box(0.26, 0.12, 0.26, MAT.woodDark, p.x, p.y - 0.12, p.z));
+      group.add(box(0.4, 0.1, 0.4, MAT.dancheong, p.x, p.y - 0.24, p.z));
+    }
+  }
+
+  if (lamps) {
+    for (const [lx, lz] of (opt.lampPos || [[0, 0]])) {
+      const pl = new THREE.PointLight(0xffa860, 9, 15, 1.9);
+      pl.position.set(lx, roofY - 0.55, lz);
+      group.add(pl);
+      POINT_LIGHTS.push(pl);
+    }
+  }
+}
+
+/* ── 다층 석탑 원형 — 기단 · 탑신 · 옥개 · 상륜 ─────────── */
+function buildPagodaProto(tiers = 3) {
+  const P = new THREE.Group();
+  const add = (m, w, h, d, x, y, z, ry = 0) => P.add(box(w, h, d, m, x, y, z, ry));
+
+  // 기단 — 3단
+  add(MAT.stoneDark, 3.5, 0.34, 3.5, 0, 0.17, 0);
+  add(MAT.stoneWarm, 3.05, 0.3, 3.05, 0, 0.47, 0);
+  add(MAT.stone, 2.66, 0.26, 2.66, 0, 0.74, 0);
+  // 연화 대석
+  const lotus = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.16, 0.26, 18), MAT.stoneWarm);
+  lotus.position.y = 1.0;
+  P.add(lotus);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), MAT.stoneWarm);
+    petal.scale.set(1, 0.42, 0.68);
+    petal.position.set(Math.cos(a) * 0.98, 1.0, Math.sin(a) * 0.98);
+    petal.rotation.y = -a;
+    P.add(petal);
+  }
+
+  let y = 1.13;
+  for (let t = 0; t < tiers; t++) {
+    const w = 1.44 - t * 0.2;
+    const h = 1.02 - t * 0.1;
+    const bw = w * 0.94;
+    add(MAT.stoneWarm, bw, h, bw, 0, y + h / 2, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      add(MAT.stone, 0.13, h * 0.92, 0.13, sx * (bw / 2 - 0.02), y + h / 2, sz * (bw / 2 - 0.02));
+    }
+    // 창호 홈 — 앞뒷면
+    add(MAT.stoneDark, bw * 0.46, h * 0.52, 0.05, 0, y + h * 0.5, bw / 2 + 0.005);
+    add(MAT.stoneDark, bw * 0.46, h * 0.52, 0.05, 0, y + h * 0.5, -bw / 2 - 0.005);
+
+    const rs = curvedRoofSurface({ W: w * 1.55, D: w * 1.55, H: 0.44, lift: 0.3, ridge: 0.12, segU: 26, segV: 12, shrink: 0.5 });
+    const rm = new THREE.Mesh(rs.geo, MAT.roof);
+    rm.position.y = y + h;
+    rm.castShadow = true; rm.receiveShadow = true;
+    P.add(rm);
+    const sf = new THREE.Mesh(curvedRoofSoffit(rs, 0.09), MAT.roofUnder);
+    sf.position.y = y + h;
+    P.add(sf);
+    const eave = rs.eave.map((p) => p.clone().setY(p.y + y + h - 0.035));
+    P.add(tube([...eave, eave[0]], 0.034, MAT.roofRidge, 4, 72));
+    // 모서리 풍탁
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 5), MAT.bronze);
+      bell.position.set(sx * w * 0.72, y + h + 0.1, sz * w * 0.72);
+      P.add(bell);
+    }
+    y += h + 0.42;
+  }
+
+  // 상륜부 — 노반 · 복발 · 보륜 · 보주
+  add(MAT.bronze, 0.52, 0.1, 0.52, 0, y + 0.05, 0);
+  add(MAT.bronze, 0.34, 0.16, 0.34, 0, y + 0.18, 0);
+  P.add(cyl(0.05, 0.065, 0.72, 8, MAT.bronze, 0, y + 0.6, 0));
+  for (let k = 0; k < 4; k++) {
+    const r = 0.18 - k * 0.03;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.026, 5, 14), MAT.bronze);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y + 0.34 + k * 0.13;
+    P.add(ring);
+  }
+  const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), MAT.gold);
+  jewel.position.y = y + 0.9;
+  jewel.scale.set(1, 1.25, 1);
+  P.add(jewel);
+
+  mergeGroup(P, { castShadow: true, receiveShadow: true });
+  return P;
+}
+
+/* ── 석등 원형 ─────────────────────────────────────── */
+function buildLanternProto() {
+  const P = new THREE.Group();
+  P.add(cyl(0.72, 0.86, 0.3, 8, MAT.stoneDark, 0, 0.15, 0));
+  P.add(cyl(0.62, 0.7, 0.16, 8, MAT.stone, 0, 0.38, 0));
+  P.add(cyl(0.24, 0.3, 1.45, 8, MAT.stoneWarm, 0, 1.16, 0));
+  for (let k = 0; k < 3; k++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.022, 5, 10), MAT.stone);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.8 + k * 0.42;
+    P.add(ring);
+  }
+  P.add(cyl(0.58, 0.42, 0.2, 8, MAT.stone, 0, 1.98, 0));
+  // 화사 — 발광 심지
+  P.add(cyl(0.4, 0.4, 0.14, 8, MAT.lanternGlow, 0, 2.12, 0));
+  for (const [dx, dz, w, d] of [[0.36, 0, 0.05, 0.62], [-0.36, 0, 0.05, 0.62], [0, 0.36, 0.62, 0.05], [0, -0.36, 0.62, 0.05]]) {
+    P.add(box(w, 0.62, d, MAT.stoneDark, dx, 2.44, dz));
+  }
+  P.add(box(0.9, 0.1, 0.9, MAT.stone, 0, 2.78, 0));
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.82, 0.62, 4), MAT.stoneDark);
+  cap.position.y = 3.14;
+  cap.rotation.y = Math.PI / 4;
+  cap.castShadow = true;
+  P.add(cap);
+  P.add(cyl(0.09, 0.05, 0.22, 6, MAT.bronze, 0, 3.5, 0));
+  const bead = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), MAT.bronze);
+  bead.position.y = 3.64;
+  P.add(bead);
+  mergeGroup(P, { castShadow: true, receiveShadow: true });
+  return P;
+}
+
+/* ── 석계단 난간 — 동자기둥 · 돌난대 · 연화 머리 ───────── */
+function buildStairRail(g, { x, y0, y1, z0, z1, n = 4 }) {
+  const posts = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const z = lerp(z0, z1, t);
+    const y = lerp(y0, y1, t);
+    g.add(box(0.3, 0.78, 0.3, MAT.stoneWarm, x, y + 0.39, z));
+    g.add(box(0.36, 0.1, 0.36, MAT.stone, x, y + 0.82, z));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), MAT.stoneWarm);
+    head.position.set(x, y + 0.94, z);
+    g.add(head);
+    posts.push(new THREE.Vector3(x, y + 0.78, z));
+  }
+  g.add(tube(posts, 0.075, MAT.stone, 6, 18));
+  // 아래 대들보
+  g.add(tube(posts.map((p) => p.clone().setY(p.y - 0.42)), 0.055, MAT.stoneDark, 5, 18));
+  // 끝의 소맷돌
+  const end = posts[posts.length - 1];
+  const curl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), MAT.stone);
+  curl.position.copy(end).setY(end.y + 0.16);
+  curl.scale.set(1, 0.8, 1);
+  g.add(curl);
+}
+
+/* ── 청동 향로 + 연기 ─────────────────────────────── */
+function buildIncenseBurner(g, x, y, z) {
+  const B = new THREE.Group();
+  B.position.set(x, y, z);
+  // 다리 3개
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.55, 6), MAT.bronze);
+    leg.position.set(Math.cos(a) * 0.34, 0.27, Math.sin(a) * 0.34);
+    leg.rotation.set(Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22);
+    B.add(leg);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), MAT.bronze);
+    paw.position.set(Math.cos(a) * 0.4, 0.06, Math.sin(a) * 0.4);
+    paw.scale.set(1, 0.6, 1.2);
+    B.add(paw);
+  }
+  // 몸체 — 둥근 향로
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.52, 18, 14), MAT.bronze);
+  body.position.y = 0.82;
+  body.scale.set(1, 0.85, 1);
+  body.castShadow = true;
+  B.add(body);
+  B.add(cyl(0.56, 0.5, 0.1, 18, MAT.bronze, 0, 1.24, 0));
+  // 손잡이 2개
+  for (const sx of [-1, 1]) {
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 5, 10, Math.PI * 1.2), MAT.bronze);
+    handle.position.set(sx * 0.5, 1.2, 0);
+    handle.rotation.set(Math.PI / 2, 0, sx * 0.5);
+    B.add(handle);
+  }
+  // 뚜껑 + 연기 구멍
+  const lid = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.42, 16), MAT.bronze);
+  lid.position.y = 1.48;
+  lid.castShadow = true;
+  B.add(lid);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const hole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.02), MAT.runeGlow);
+    hole.position.set(Math.cos(a) * 0.2, 1.45, Math.sin(a) * 0.2);
+    hole.lookAt(new THREE.Vector3(Math.cos(a) * 2, 1.6, Math.sin(a) * 2));
+    B.add(hole);
+  }
+  B.add(cyl(0.07, 0.09, 0.2, 8, MAT.gold, 0, 1.74, 0));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), MAT.gold);
+  knob.position.y = 1.88;
+  B.add(knob);
+  g.add(B);
+  return new THREE.Vector3(x, y + 1.66, z);
+}
+
+/* 펄럭이는 천 — 기·번 (정점 파동, 교체 가능한 셰이더) */
+function flutterMaterial(color, key, height = 2.2, amp = 0.22, freq = 2.4) {
+  const mat = new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.9, metalness: 0.0 });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = U.time;
+    shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        float hang = clamp(-transformed.y / ${height.toFixed(2)}, 0.0, 1.0);
+        float k = 0.32 + 0.68 * hang;
+        float w1 = sin(uTime * ${freq.toFixed(2)} - transformed.y * 2.7 + transformed.x * 1.6);
+        float w2 = cos(uTime * ${(freq * 0.71).toFixed(2)} + transformed.x * 3.1);
+        float w3 = sin(uTime * ${(freq * 1.9).toFixed(2)} + transformed.y * 5.1);
+        transformed.z += (w1 * 0.72 + w2 * 0.28 + w3 * 0.18) * ${amp.toFixed(3)} * k;
+        transformed.x -= hang * hang * 0.04;
+      }`);
+  };
+  mat.customProgramCacheKey = () => `flutter_${key}_${amp}_${freq}`;
+  return mat;
+}
+
 function buildTemple(scene) {
   const g = new THREE.Group();
   const dyn = new THREE.Group();
@@ -515,14 +849,36 @@ function buildTemple(scene) {
   const F = TEMPLE_FLOOR;
 
   /* ── 3단 석조 대지 ───────────────────────────── */
-  g.add(cyl(21.7, 23.4, 7.4, 88, MAT.stone, 0, F - 3.7 - 0.7, 0));
+  g.add(cyl(21.7, 23.4, 7.4, 88, MAT.stoneDrum, 0, F - 3.7 - 0.7, 0));
   g.add(cyl(21.9, 22.3, 0.42, 88, MAT.stoneDark, 0, F - 0.7, 0));
   g.add(cyl(19.6, 20.4, 0.42, 88, MAT.stoneWarm, 0, F - 0.28, 0));
   g.add(cyl(18.9, 19.4, 0.3, 88, MAT.stoneDark, 0, F - 0.22, 0));
+  // 기단 벽면 — 세로 기둥 띠와 가로 줄눈으로 큰 돌면을 나눈다
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    g.add(box(0.34, 6.4, 0.42, MAT.stoneDark, Math.cos(a) * 21.9, F - 3.5, Math.sin(a) * 21.9, -a + Math.PI / 2));
+  }
+  for (const [yy, hh] of [[F - 0.95, 0.32], [F - 3.4, 0.28], [F - 5.7, 0.32]]) {
+    g.add(cyl(22.02, 22.02, hh, 88, MAT.stoneWarm, 0, yy, 0));
+  }
+  stoneRing(g, { r: 21.0, count: 44, y: F - 0.03, d: 1.9, h: 0.18, mat: MAT.paving });
+  stoneRing(g, { r: 19.2, count: 40, y: F - 0.03, d: 2.0, h: 0.2, mat: MAT.pavingBig });
   stoneRing(g, { r: 17.2, count: 32, y: F - 0.02, d: 2.4, h: 0.2, mat: MAT.pavingBig });
   stoneRing(g, { r: 15.0, count: 28, y: F - 0.01, d: 2.2, h: 0.2, mat: MAT.pavingBig });
   stoneRing(g, { r: 12.9, count: 24, y: F - 0.005, d: 2.2, h: 0.2, mat: MAT.pavingBig });
   stoneRing(g, { r: 11.0, count: 20, y: F, d: 2.2, h: 0.2, mat: MAT.pavingBig });
+  // 바깥 테두리 — 낮은 돌담 · 갑석
+  {
+    const n = 60;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const gap = Math.abs(((a - Math.PI / 2 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (gap < 0.30) continue;
+      const px = Math.cos(a) * 21.55, pz = Math.sin(a) * 21.55;
+      g.add(box(2.3, 0.44, 0.65, MAT.stoneWarm, px, F + 0.16, pz, -a + Math.PI / 2));
+      g.add(box(2.5, 0.12, 0.8, MAT.stone, px, F + 0.44, pz, -a + Math.PI / 2));
+    }
+  }
 
   /* 연화문 바닥 장식 */
   {
@@ -694,29 +1050,10 @@ function buildTemple(scene) {
   roof.position.y = roofY;
   roof.castShadow = true; roof.receiveShadow = true;
   hall.add(roof);
-  const soffit = new THREE.Mesh(curvedRoofSoffit(surf, 0.22), MAT.roofUnder);
-  soffit.position.y = roofY;
-  hall.add(soffit);
-
-  // 서까래 — 처마 아래 방사형 목재
-  {
-    const rafters = [];
-    for (const [axis, sign] of [['z', 1], ['z', -1], ['x', 1], ['x', -1]]) {
-      const n = axis === 'z' ? 26 : 18;
-      for (let i = 0; i < n; i++) {
-        const t = (i / (n - 1)) * 2 - 1;
-        const px = axis === 'z' ? t * (HW + 1.0) : sign * (HW + 0.55);
-        const pz = axis === 'z' ? sign * (HD + 2.3) : t * (HD + 1.9);
-        const r = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, axis === 'z' ? 1.5 : 1.3), MAT.woodDark);
-        r.position.set(px, roofY - 0.16, pz);
-        r.rotation.y = axis === 'z' ? 0 : Math.PI / 2;
-        r.rotation.x = axis === 'z' ? sign * 0.16 : 0;
-        r.rotation.z = axis === 'x' ? -sign * 0.16 : 0;
-        rafters.push(r);
-      }
-    }
-    for (const r of rafters) hall.add(r);
-  }
+  buildEaves(hall, surf, roofY, {
+    rafters: 24, drop: 0.26, sides: 4, lights: true,
+    lampPos: [[0, HD + 1.2], [0, -HD - 1.2], [HW + 0.6, 0], [-HW - 0.6, 0]],
+  });
 
   // 처마 테두리 · 용마루 · 내림마루
   const eavePts = surf.eave.map((p) => p.clone().setY(p.y + roofY - 0.1));
@@ -742,63 +1079,65 @@ function buildTemple(scene) {
   }
   g.add(hall);
 
-  /* ── 삼층석탑 ────────────────────────────────── */
-  const pagoda = (px, pz, s = 1) => {
-    const P = new THREE.Group();
-    P.position.set(px, F, pz);
-    P.scale.setScalar(s);
-    P.add(box(3.1, 0.42, 3.1, MAT.stoneDark, 0, 0.21, 0));
-    P.add(box(2.5, 0.36, 2.5, MAT.stoneWarm, 0, 0.58, 0));
-    P.add(box(2.0, 0.3, 2.0, MAT.stone, 0, 0.9, 0));
-    for (let t = 0; t < 3; t++) {
-      const y = 1.1 + t * 1.5;
-      const w = 1.5 - t * 0.26;
-      P.add(box(w, 0.86, w, MAT.stoneWarm, 0, y + 0.43, 0));
-      // 기둥·창호 느낌의 세로 홈
-      for (const sx of [-1, 1]) {
-        P.add(box(0.1, 0.8, 0.1, MAT.stoneDark, sx * (w / 2 - 0.05), y + 0.43, w / 2 - 0.05));
-      }
-      const rs = curvedRoofSurface({ W: w * 1.28, D: w * 1.28, H: 0.5, lift: 0.34, ridge: 0.1, segU: 22, segV: 14, shrink: 0.55 });
-      const rm = new THREE.Mesh(rs.geo, MAT.roof);
-      rm.position.y = y + 0.86;
-      rm.castShadow = true; rm.receiveShadow = true;
-      P.add(rm);
-      const eave = rs.eave.map((p) => p.clone().setY(p.y + y + 0.86 - 0.04));
-      P.add(tube([...eave, eave[0]], 0.045, MAT.roofRidge, 4, 60));
+  /* ── 다층석탑 2기 (인스턴스) ─────────────────── */
+  {
+    const proto = buildPagodaProto(3);
+    const spots = [[-12.4, 11.6, 1.0, 0.18], [12.4, 11.6, 1.0, -0.3]];
+    const dummy = new THREE.Object3D();
+    for (const m of [...proto.children]) {
+      const im = new THREE.InstancedMesh(m.geometry, m.material, spots.length);
+      im.castShadow = true;
+      im.receiveShadow = true;
+      spots.forEach(([x, z, s, ry], i) => {
+        dummy.position.set(x, F, z);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      });
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      g.add(im);
     }
-    P.add(cyl(0.06, 0.09, 0.8, 8, MAT.bronze, 0, 5.4, 0));
-    for (let k = 0; k < 3; k++) P.add(box(0.3 - k * 0.06, 0.05, 0.3 - k * 0.06, MAT.bronze, 0, 5.15 + k * 0.2, 0));
-    g.add(P);
-  };
-  pagoda(-12.4, 11.6, 1.0);
-  pagoda(12.4, 11.6, 1.0);
+  }
 
-  /* ── 석등 ────────────────────────────────────── */
-  const lanternSpots = [[7.6, 20.0], [-7.6, 20.0], [14.6, 3.0], [-14.6, 3.0], [11.6, -13.6], [-11.6, -13.6]];
-  for (const [x, z] of lanternSpots) {
-    const y = groundHeight(x, z);
-    const L = new THREE.Group();
-    L.position.set(x, y, z);
-    L.add(cyl(0.66, 0.8, 0.28, 8, MAT.stoneDark, 0, 0.14, 0));
-    L.add(cyl(0.24, 0.3, 1.4, 8, MAT.stoneWarm, 0, 0.95, 0));
-    L.add(cyl(0.56, 0.4, 0.2, 8, MAT.stone, 0, 1.72, 0));
-    L.add(box(0.62, 0.58, 0.62, MAT.lanternGlow, 0, 2.1, 0));
-    for (const [dx, dz] of [[0.33, 0], [-0.33, 0], [0, 0.33], [0, -0.33]]) {
-      L.add(box(dx ? 0.05 : 0.7, 0.64, dz ? 0.05 : 0.7, MAT.stoneDark, dx, 2.1, dz));
+  /* ── 석등 (인스턴스) — 발광 화사 ─────────────────── */
+  const lanternSpots = [[7.6, 20.0], [-7.6, 20.0], [14.6, 3.0], [-14.6, 3.0], [11.4, -12.4], [-11.4, -12.4]];
+  {
+    const proto = buildLanternProto();
+    const dummy = new THREE.Object3D();
+    for (const m of [...proto.children]) {
+      const im = new THREE.InstancedMesh(m.geometry, m.material, lanternSpots.length);
+      im.castShadow = true;
+      im.receiveShadow = true;
+      lanternSpots.forEach(([x, z], i) => {
+        dummy.position.set(x, groundHeight(x, z), z);
+        dummy.rotation.set(0, Math.atan2(-x, -z) + Math.PI, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+      });
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      g.add(im);
     }
-    L.add(box(0.84, 0.11, 0.84, MAT.stone, 0, 2.45, 0));
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.7, 0.58, 4), MAT.stoneDark);
-    cap.position.set(0, 2.76, 0); cap.rotation.y = Math.PI / 4;
-    cap.castShadow = true;
-    L.add(cap);
-    g.add(L);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: TEX.glow, color: 0xffa860, transparent: true, opacity: 0.6,
-      blending: THREE.AdditiveBlending, depthWrite: false,
+  }
+  let lanternGlow = null;
+  {
+    const pos = new Float32Array(lanternSpots.length * 3);
+    lanternSpots.forEach(([x, z], i) => {
+      pos[i * 3] = x;
+      pos[i * 3 + 1] = groundHeight(x, z) + 2.44;
+      pos[i * 3 + 2] = z;
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    lanternGlow = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 1.45, map: TEX.glow, color: 0xffb46a, transparent: true, opacity: 0.8,
+      depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
     }));
-    glow.position.set(x, y + 2.1, z);
-    glow.scale.setScalar(3.8);
-    dyn.add(glow);
+    lanternGlow.frustumCulled = false;
+    dyn.add(lanternGlow);
   }
   const shrineLight = new THREE.PointLight(0xffa860, 30, 32, 1.9);
   shrineLight.position.set(0, F + 4.0, 0.5);
@@ -809,32 +1148,70 @@ function buildTemple(scene) {
   g.add(gateLight);
   POINT_LIGHTS.push(gateLight);
 
-  /* ── 일주문 ─────────────────────────────────── */
+  /* ── 일주문 — 기둥 · 창방 · 공포 · 처마 ───────── */
   {
     const gate = new THREE.Group();
     const gy = groundHeight(0, 31);
     gate.position.set(0, gy, 31);
     for (const sx of [-1, 1]) {
-      gate.add(cyl(0.42, 0.54, 6.4, 12, MAT.woodRed, sx * 4.2, 3.2, 0));
-      gate.add(cyl(0.76, 0.9, 0.38, 10, MAT.stoneDark, sx * 4.2, 0.19, 0));
-      gate.add(box(1.4, 0.28, 1.4, MAT.stone, sx * 4.2, 0.52, 0));
+      // 주춧돌 · 기둥
+      gate.add(cyl(0.86, 1.0, 0.34, 12, MAT.stoneDark, sx * 3.9, 0.17, 0));
+      gate.add(box(1.7, 0.2, 1.7, MAT.stone, sx * 3.9, 0.42, 0));
+      gate.add(cyl(0.42, 0.5, 5.9, 14, MAT.woodRed, sx * 3.9, 3.37, 0));
+      // 기둥 받침 금장 띠 · 매듭
+      for (const yy of [0.72, 4.3]) {
+        gate.add(cyl(0.47, 0.47, 0.1, 14, MAT.bronze, sx * 3.9, yy, 0));
+      }
+      // 비스듬한 버팀목
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.2), MAT.woodRed);
+      brace.position.set(sx * 3.35, 4.55, 0);
+      brace.rotation.z = -sx * 0.62;
+      gate.add(brace);
     }
-    gate.add(box(10.6, 0.46, 0.62, MAT.woodRed, 0, 5.7, 0));
-    gate.add(box(9.2, 0.32, 0.46, MAT.woodRed, 0, 4.8, 0));
-    gate.add(box(2.6, 1.05, 0.22, MAT.woodDark, 0, 5.72, 0.36));
-    gate.add(box(2.2, 0.12, 0.26, MAT.dancheong, 0, 5.72, 0.42));
-    const rs = curvedRoofSurface({ W: 6.6, D: 2.5, H: 1.6, lift: 1.15, ridge: 0.22, segU: 34, segV: 16, shrink: 0.5 });
+    // 창방 · 평방 — 단청 띠
+    gate.add(box(8.6, 0.42, 0.5, MAT.woodRed, 0, 4.62, 0));
+    gate.add(box(8.9, 0.16, 0.56, MAT.dancheong, 0, 4.86, 0));
+    gate.add(box(7.6, 0.34, 0.44, MAT.woodRed, 0, 5.42, 0));
+    gate.add(box(7.9, 0.14, 0.5, MAT.dancheong, 0, 5.62, 0));
+    // 공포 — 기둥 위 반복 목조
+    for (const sx of [-1, 1]) {
+      for (let k = -1; k <= 1; k++) {
+        gate.add(box(0.5, 0.14, 0.34, MAT.woodDark, sx * 3.9 + k * 0.62, 5.78, 0));
+        gate.add(box(0.34, 0.12, 0.28, MAT.dancheong, sx * 3.9 + k * 0.62, 5.92, 0));
+      }
+    }
+    // 현판
+    gate.add(box(2.4, 0.98, 0.18, MAT.woodDark, 0, 5.1, 0.3));
+    gate.add(box(2.06, 0.12, 0.22, MAT.gold, 0, 5.56, 0.32));
+    // 지붕
+    const rs = curvedRoofSurface({ W: 5.3, D: 2.15, H: 1.3, lift: 0.72, ridge: 0.26, segU: 34, segV: 14, shrink: 0.48 });
     const rm = new THREE.Mesh(rs.geo, MAT.roof);
-    rm.position.y = 6.2;
+    rm.position.y = 6.02;
     rm.castShadow = true; rm.receiveShadow = true;
     gate.add(rm);
-    const gSoffit = new THREE.Mesh(curvedRoofSoffit(rs, 0.22), MAT.roofUnder);
-    gSoffit.position.y = 6.2;
-    gate.add(gSoffit);
-    const eave = rs.eave.map((p) => p.clone().setY(p.y + 6.1));
-    gate.add(tube([...eave, eave[0]], 0.1, MAT.woodDark, 5, 130));
-    gate.add(tube(rs.ridgePts.map((p) => p.clone().setY(p.y + 6.3)), 0.14, MAT.roofRidge, 6, 20));
+    buildEaves(gate, rs, 6.02, { rafters: 16, drop: 0.2, sides: 4 });
+    const eave = rs.eave.map((p) => p.clone().setY(p.y + 5.94));
+    gate.add(tube([...eave, eave[0]], 0.09, MAT.woodDark, 5, 130));
+    gate.add(tube(rs.ridgePts.map((p) => p.clone().setY(p.y + 6.14)), 0.13, MAT.roofRidge, 6, 20));
+    for (const pts of rs.corners) {
+      const cp = pts.map((p) => p.clone().setY(p.y + 6.06));
+      gate.add(tube(cp, 0.085, MAT.roofRidge, 5, 22));
+      const tip = cp[cp.length - 1];
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.36, 5), MAT.bronze);
+      fin.position.copy(tip).add(new THREE.Vector3(0, 0.22, 0));
+      fin.rotation.x = -0.4;
+      gate.add(fin);
+    }
+    // 앞 계단 · 판석
+    for (let i = 0; i < 3; i++) {
+      gate.add(box(6.4, 0.16, 0.8, MAT.paving, 0, 0.08 + i * 0.13, 2.2 + i * 0.55));
+    }
     g.add(gate);
+  }
+
+  /* ── 석계단 난간 ─────────────────────────────── */
+  for (const sx of [-1, 1]) {
+    buildStairRail(g, { x: sx * 6.9, y0: baseY + 1.95, y1: baseY + 0.45, z0: 20.0, z1: 26.4, n: 4 });
   }
 
   /* ── 흔들리는 등롱 ───────────────────────────── */
@@ -863,35 +1240,81 @@ function buildTemple(scene) {
     hanging.push({ obj: holder, ph: Math.random() * 6.28 });
   }
 
-  // 기(旗)
+  // 기(旗) — 펄럭이는 천
   const flags = [];
   for (const [x, z, ry] of [[-9.6, 15.0, 0.3], [9.6, 15.0, -0.3], [-16.4, -3.0, 1.2], [16.4, -3.0, -1.2]]) {
     const pole = new THREE.Group();
     const y = groundHeight(x, z);
     pole.position.set(x, y, z);
     pole.add(cyl(0.085, 0.1, 7.2, 8, MAT.woodDark, 0, 3.6, 0));
+    pole.add(cyl(0.12, 0.12, 0.1, 8, MAT.bronze, 0, 0.1, 0));
     const finial = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), MAT.bronze);
     finial.position.y = 7.3;
     pole.add(finial);
-    const geo = new THREE.PlaneGeometry(1.4, 2.2, 10, 8);
+    const geo = new THREE.PlaneGeometry(1.4, 2.2, 12, 10);
     geo.translate(0.7, -1.1, 0);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x9c2f28, side: THREE.DoubleSide, roughness: 0.92 });
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = U.time;
-      shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        float k = clamp(transformed.x / 1.4, 0.0, 1.0);
-        transformed.z += sin(uTime * 2.6 + transformed.x * 3.0 + transformed.y * 1.4) * 0.2 * k;
-        transformed.x -= k * k * 0.05;`);
-    };
-    mat.customProgramCacheKey = () => 'flag_v2';
-    const flag = new THREE.Mesh(geo, mat);
+    const flag = new THREE.Mesh(geo, flutterMaterial(0x9c2f28, 'flag', 2.2, 0.24, 2.6));
     flag.position.set(0.09, 6.75, 0);
     flag.rotation.y = ry;
     flag.castShadow = true;
     pole.add(flag);
+    // 기폭 끝 술
+    for (let i = 0; i < 3; i++) {
+      pole.add(box(0.02, 0.22, 0.02, MAT.gold, 0.09 + Math.cos(ry) * 1.35, 4.45 - i * 0.06, -Math.sin(ry) * 1.35 + (i - 1) * 0.16));
+    }
     flags.push({ mesh: flag });
     g.add(pole);
+  }
+
+  /* 긴 번(幡) — 사원 앞 양쪽에 늘어진 기
+     시대 분위기를 위해 장생·구름 결의 금장 천 */
+  for (const [x, z, ry, hgt] of [[-11.6, 8.2, 0.12, 4.6], [11.6, 8.2, -0.12, 4.6], [-13.2, -3.2, 1.5, 3.9], [13.2, -3.2, -1.5, 3.9]]) {
+    const y = groundHeight(x, z);
+    const pole = new THREE.Group();
+    pole.position.set(x, y, z);
+    pole.rotation.y = ry;
+    pole.add(cyl(0.075, 0.09, 8.0, 8, MAT.woodDark, 0, 4.0, 0));
+    pole.add(box(1.5, 0.08, 0.08, MAT.woodDark, 0.7, 7.75, 0));
+    pole.add(cyl(0.1, 0.1, 0.08, 8, MAT.bronze, 0.7, 7.79, 0));
+    const fGeo = new THREE.PlaneGeometry(0.86, hgt, 8, 20);
+    fGeo.translate(0, -hgt / 2, 0);
+    const cloth = new THREE.Mesh(fGeo, flutterMaterial(0x9b2a22, 'banner', hgt, 0.14, 1.7));
+    cloth.position.set(0.72, 7.72, 0);
+    cloth.castShadow = true;
+    pole.add(cloth);
+    // 금장 테두리 · 하단 보주
+    pole.add(box(0.06, hgt * 0.98, 0.02, MAT.gold, 0.72 + 0.44, 7.72 - hgt / 2, 0));
+    pole.add(box(0.06, hgt * 0.98, 0.02, MAT.gold, 0.72 - 0.44, 7.72 - hgt / 2, 0));
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), MAT.gold);
+    drop.position.set(0.72, 7.72 - hgt - 0.06, 0);
+    pole.add(drop);
+    g.add(pole);
+  }
+
+  /* 청동 향로 2기 — 연기 피어오름 */
+  const smoke = [];
+  {
+    const emitters = [buildIncenseBurner(g, 5.9, F, 12.6), buildIncenseBurner(g, -5.9, F, 12.6)];
+    const N = 30;
+    const pos = new Float32Array(N * 2 * 3);
+    const data = [];
+    for (let e = 0; e < 2; e++) {
+      for (let i = 0; i < N; i++) {
+        data.push({
+          e, ph: Math.random() * 6.28, sp: 0.35 + Math.random() * 0.5,
+          off: (Math.random() - 0.5) * 0.16, lift: Math.random(), wob: 0.1 + Math.random() * 0.25,
+        });
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 1.15, map: TEX.smoke, color: 0xcfc8b8, transparent: true, opacity: 0.3,
+      depthWrite: false, sizeAttenuation: true,
+    }));
+    points.frustumCulled = false;
+    g.add(points);
+    smoke.push({ points, data, emitters });
   }
 
   /* 화로 */
@@ -908,9 +1331,14 @@ function buildTemple(scene) {
   }
 
   mergeGroup(g);
+  // 그림자 캐스터 정리 — 기와·주요 목조만 남기고 소품은 제외 (드로우콜 절감)
+  for (const m of g.children) {
+    if (m.isMesh && m.material !== MAT.roof && m.material !== MAT.roofUnder) m.castShadow = false;
+    if (m.isInstancedMesh) m.castShadow = false;
+  }
   scene.add(g);
   scene.add(dyn);
-  return { group: g, dyn, hanging, flags };
+  return { group: g, dyn, hanging, flags, smoke, lanternGlow };
 }
 
 /* ── 고대 유적 ──────────────────────────────────────── */
@@ -1143,79 +1571,178 @@ function buildAltar(scene) {
   return { group: g, barrier, barrierMat, runeDisc, groundRune };
 }
 
-/* ── 물 ─────────────────────────────────────────────── */
+/* ── 연못 — 지형을 따라 깎은 수면 · 돌 테두리 · 물결 ─────── */
 function buildWater(scene) {
-  const geo = new THREE.CircleGeometry(25.5, 72);
-  geo.rotateX(-Math.PI / 2);
+  const SEG = 112, RINGS = 10;
+  const shoreR = new Float32Array(SEG);
+  for (let i = 0; i < SEG; i++) {
+    const a = (i / SEG) * Math.PI * 2;
+    let r = 4;
+    for (; r < 38; r += 0.4) {
+      const x = POND.x + Math.cos(a) * r, z = POND.z + Math.sin(a) * r;
+      if (heightAt(x, z) > POND_Y - 0.06) break;
+    }
+    shoreR[i] = Math.max(4, r - 0.3);
+  }
+  // 굴곡 스무딩 — 자연스러운 물가선
+  const sm = new Float32Array(SEG);
+  for (let i = 0; i < SEG; i++) {
+    let acc = 0;
+    for (let k = -3; k <= 3; k++) acc += shoreR[(i + k + SEG) % SEG];
+    sm[i] = acc / 7;
+  }
+  for (let i = 0; i < SEG; i++) {
+    const j = (i + 1) % SEG;
+    sm[i] = sm[i] * 0.8 + (sm[(i + SEG - 1) % SEG] + sm[j]) * 0.1;
+  }
+
+  const pos = [], uvs = [], dep = [], idx = [];
+  pos.push(POND.x, POND_Y, POND.z);
+  uvs.push(POND.x, POND.z);
+  dep.push(3.4);
+  for (let ring = 1; ring <= RINGS; ring++) {
+    const t = ring / RINGS;
+    for (let i = 0; i < SEG; i++) {
+      const a = (i / SEG) * Math.PI * 2;
+      const r = sm[i] * Math.pow(t, 0.9);
+      const x = POND.x + Math.cos(a) * r, z = POND.z + Math.sin(a) * r;
+      pos.push(x, POND_Y, z);
+      uvs.push(x, z);
+      dep.push(clamp(POND_Y - heightAt(x, z), 0, 3.4));
+    }
+  }
+  for (let i = 0; i < SEG; i++) idx.push(0, 1 + i, 1 + ((i + 1) % SEG));
+  for (let ring = 1; ring < RINGS; ring++) {
+    const base = 1 + (ring - 1) * SEG, next = 1 + ring * SEG;
+    for (let i = 0; i < SEG; i++) {
+      const i2 = (i + 1) % SEG;
+      idx.push(base + i, next + i, next + i2);
+      idx.push(base + i, next + i2, base + i2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: {
       uTime: U.time,
-      uShallow: { value: new THREE.Color(0x5f8f7a) },
-      uDeep: { value: new THREE.Color(0x1d3a3c) },
-      uSky: { value: new THREE.Color(0xf0c496) },
+      uShallow: { value: new THREE.Color(0x486b5c) },
+      uDeep: { value: new THREE.Color(0x0c1e24) },
+      uSky: { value: new THREE.Color(0xffc79a) },
+      uSkyHi: { value: new THREE.Color(0x7f9ec9) },
       uSunDir: { value: SUN_DIR.clone() },
-      uFog: { value: new THREE.Color(0x9aa5a0) },
+      uFog: { value: new THREE.Color(0xc3ae92) },
     },
-    vertexShader: `varying vec2 vUv; varying vec3 vWPos;
-      void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position,1.0); vWPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    vertexShader: `varying vec3 vWPos; varying float vDepth;
+      attribute float aDepth;
+      void main(){
+        vDepth = aDepth;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
     fragmentShader: `
-      uniform float uTime; uniform vec3 uShallow, uDeep, uSky, uSunDir, uFog;
-      varying vec2 vUv; varying vec3 vWPos;
+      uniform float uTime; uniform vec3 uShallow, uDeep, uSky, uSkyHi, uSunDir, uFog;
+      varying vec3 vWPos; varying float vDepth;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
       float fbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<4;i++){v+=a*noise(p);p*=2.03;a*=0.5;} return v; }
       void main(){
-        vec2 p = vUv * 2.0 - 1.0;
-        float r = length(p);
-        vec2 wp = vWPos.xz;
-        float w = fbm(wp * 0.35 + vec2(uTime * 0.07, uTime * 0.05)) * 0.6
-                + fbm(wp * 1.15 - vec2(uTime * 0.11, uTime * 0.09)) * 0.4;
-        vec3 col = mix(uDeep, uShallow, clamp(0.28 + w * 0.7, 0.0, 1.0));
-        // 잔물결 하이라이트
-        float ripple = smoothstep(0.66, 0.98, w);
-        col += uSky * ripple * 0.42;
-        // 프레넬 — 가장자리에서 하늘 반사
+        vec2 gp = vWPos.xz;
+        float t = uTime;
+        // 잔물결 법선 — 해석적 파동
+        float dhx = 0.9*0.030*cos(0.9*gp.x + t*1.1)*cos(0.75*gp.y - t*0.9)
+                  + 1.7*0.022*cos((gp.x+gp.y)*1.7 - t*1.6)
+                  + 2.6*0.010*cos(gp.x*2.6 + gp.y*1.1 - t*2.4);
+        float dhz = -0.75*0.030*sin(0.9*gp.x + t*1.1)*sin(0.75*gp.y - t*0.9)
+                  + 1.7*0.022*cos((gp.x+gp.y)*1.7 - t*1.6)
+                  + 1.1*0.010*cos(gp.x*2.6 + gp.y*1.1 - t*2.4);
+        // 잔물결 — 노이즈로 규칙적인 줄무늬를 깬다
+        float nn1 = fbm(gp * 1.1 + vec2(t * 0.11, -t * 0.09));
+        float nn2 = fbm(gp * 2.3 + vec2(-t * 0.07, t * 0.13) + 4.0);
+        dhx += (nn1 - 0.5) * 0.34 + (nn2 - 0.5) * 0.2;
+        dhz += (nn2 - 0.5) * 0.34 + (nn1 - 0.5) * 0.2;
+        vec3 N = normalize(vec3(-dhx, 1.0, -dhz));
         vec3 V = normalize(cameraPosition - vWPos);
-        float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
-        col = mix(col, uSky, fres * 0.55);
-        // 태양 반짝임
-        vec3 H = normalize(normalize(uSunDir) + V);
-        float spec = pow(max(H.y, 0.0), 220.0);
-        col += vec3(1.0, 0.86, 0.62) * spec * 1.6;
-        // 가장자리 거품 · 이끼
-        float shore = smoothstep(0.62, 1.0, r);
-        col = mix(col, vec3(0.42, 0.47, 0.34), shore * 0.55);
-        float foam = smoothstep(0.93, 1.0, r + sin(wp.x * 3.1 + uTime * 0.9) * 0.012);
-        col += vec3(0.5, 0.55, 0.5) * foam * 0.35;
-        float a = smoothstep(1.0, 0.66, r) * 0.94;
+        float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
+
+        float w = fbm(gp * 0.34 + vec2(t*0.05, t*0.04)) * 0.6 + fbm(gp * 1.2 - vec2(t*0.08, t*0.06)) * 0.4;
+        vec3 base = mix(uShallow, uDeep, smoothstep(0.05, 1.5, vDepth));
+        base = mix(base, base * 1.35, w * 0.25);
+        vec3 skyCol = mix(uSky, uSkyHi, 0.2) * 0.55;
+        vec3 col = mix(base, skyCol, clamp(fres * 0.5 + 0.04, 0.0, 0.5));
+        // 태양 길 — 반짝임
+        vec3 R = reflect(-V, N);
+        float spec = pow(max(dot(R, normalize(uSunDir)), 0.0), 130.0);
+        col += vec3(1.0, 0.87, 0.66) * spec * 1.1;
+        float glint = smoothstep(0.74, 0.99, w) * pow(max(dot(R, normalize(uSunDir)), 0.0), 22.0);
+        col += vec3(1.0, 0.9, 0.72) * glint * 0.5;
+        // 물가 거품 · 젖은 돌빛
+        float foam = smoothstep(0.34, 0.0, vDepth) * (0.55 + 0.45 * sin(gp.x * 2.4 + gp.y * 1.7 + t * 1.5));
+        col = mix(col, vec3(0.8, 0.8, 0.72), clamp(foam, 0.0, 1.0) * 0.3);
+        float a = mix(0.6, 0.94, smoothstep(0.0, 0.9, vDepth));
+        a = max(a, foam * 0.75);
+        // 거리 안개
+        float fogF = 1.0 - exp(-pow(length(cameraPosition - vWPos) * 0.0016, 2.0));
+        col = mix(col, uFog, clamp(fogF, 0.0, 1.0) * 0.18);
         gl_FragColor = vec4(col, a);
       }`,
   });
   const water = new THREE.Mesh(geo, mat);
-  water.position.set(POND.x, POND_Y, POND.z);
   water.renderOrder = 2;
+  water.frustumCulled = false;
   scene.add(water);
 
-  // 물가 바위 · 갈대
-  const rocks = new THREE.Group();
-  const rnd = mulberry32(3311);
-  for (let i = 0; i < 26; i++) {
-    const a = rnd() * Math.PI * 2;
-    const r = 20 + rnd() * 7;
-    const x = POND.x + Math.cos(a) * r, z = POND.z + Math.sin(a) * r;
+  /* 돌 테두리 — 물가선을 따라 놓인 납작한 돌 (인스턴스) */
+  const rimGeo = displaceGeometry(new THREE.IcosahedronGeometry(1, 1), 0.24, 2.0, 4.2);
+  const rimCount = 54;
+  const rim = new THREE.InstancedMesh(rimGeo, MAT.rock, rimCount);
+  const dummy = new THREE.Object3D();
+  const rnd = mulberry32(9021);
+  for (let i = 0; i < rimCount; i++) {
+    const a = (i / rimCount) * Math.PI * 2 + (rnd() - 0.5) * 0.06;
+    const seg = Math.round((a / (Math.PI * 2)) * SEG) % SEG;
+    const rr = sm[seg] + 0.45 + rnd() * 0.5;
+    const x = POND.x + Math.cos(a) * rr, z = POND.z + Math.sin(a) * rr;
     const y = heightAt(x, z);
-    const s = 0.8 + rnd() * 2.2;
-    const m = new THREE.Mesh(displaceGeometry(new THREE.IcosahedronGeometry(1, 2), 0.26, 1.5, i * 3.1), MAT.rock);
-    m.position.set(x, y + s * 0.2, z);
-    m.scale.set(s * 1.2, s * 0.8, s * 1.1);
-    m.rotation.set(rnd(), rnd() * 3, rnd());
-    m.castShadow = true; m.receiveShadow = true;
-    rocks.add(m);
+    dummy.position.set(x, y + 0.02, z);
+    dummy.rotation.set((rnd() - 0.5) * 0.3, rnd() * 6.28, (rnd() - 0.5) * 0.3);
+    const s = 0.55 + rnd() * 0.65;
+    dummy.scale.set(s * (1.0 + rnd() * 0.5), s * (0.32 + rnd() * 0.2), s * (0.9 + rnd() * 0.4));
+    dummy.updateMatrix();
+    rim.setMatrixAt(i, dummy.matrix);
   }
-  mergeGroup(rocks);
-  scene.add(rocks);
+  rim.instanceMatrix.needsUpdate = true;
+  rim.receiveShadow = true;
+  rim.computeBoundingSphere();
+  scene.add(rim);
+
+  /* 수면 위 연잎 */
+  {
+    const padGeo = new THREE.CircleGeometry(0.46, 12);
+    padGeo.rotateX(-Math.PI / 2);
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x53703c, roughness: 0.82, side: THREE.DoubleSide });
+    const pads = new THREE.InstancedMesh(padGeo, padMat, 18);
+    for (let i = 0; i < 18; i++) {
+      const a = rnd() * Math.PI * 2;
+      const rr = 3 + rnd() * 13;
+      const x = POND.x + Math.cos(a) * rr, z = POND.z + Math.sin(a) * rr;
+      const dep2 = POND_Y - heightAt(x, z);
+      dummy.position.set(x, POND_Y + 0.02 + (dep2 < 0.4 ? 0.3 : 0), z);
+      dummy.rotation.set(0, rnd() * 6.28, 0);
+      dummy.scale.setScalar(0.7 + rnd() * 0.7);
+      dummy.updateMatrix();
+      pads.setMatrixAt(i, dummy.matrix);
+    }
+    pads.instanceMatrix.needsUpdate = true;
+    pads.computeBoundingSphere();
+    scene.add(pads);
+  }
   return water;
 }
 
@@ -1225,14 +1752,15 @@ function buildInstanced(scene) {
 
   /* 지오메트리 준비 */
   const pine = buildPineGeo();
+  const maple = buildMapleGeo();
   const bamboo = buildBambooGeo();
-  const rockGeos = [1, 2, 2].map((d, k) => displaceGeometry(new THREE.IcosahedronGeometry(1, d), 0.34, 1.5, k * 7.7));
+  const rockGeos = [1, 1, 2].map((d, k) => displaceGeometry(new THREE.IcosahedronGeometry(1, d), 0.34, 1.5, k * 7.7));
   const grassGeo = crossPlanes(0.72, 0.6, TEX.grassTuft);
-  const reedGeo = crossPlanes(1.5, 2.1, TEX.reed);
+  const reedGeo = crossPlanes(0.95, 1.5, TEX.reed);
 
   const buckets = new Map();
   const push = (type, x, y, z, sx, sy, sz, ry, color) => {
-    const q = (x < 0 ? 0 : 1) + (z < 0 ? 0 : 2);
+    const q = 0;
     const key = `${type}|${q}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push({ x, y, z, sx, sy, sz, ry, color });
@@ -1241,7 +1769,7 @@ function buildInstanced(scene) {
 
   /* 소나무 */
   let pineCount = 0;
-  for (let i = 0; i < 2600 && pineCount < 440; i++) {
+  for (let i = 0; i < 2600 && pineCount < 330; i++) {
     const x = (rnd() * 2 - 1) * 300, z = (rnd() * 2 - 1) * 300;
     const dTemple = Math.hypot(x, z), dAltar = Math.hypot(x - ALTAR.x, z - ALTAR.z);
     if (dTemple < 33 || dAltar < 30) continue;
@@ -1258,12 +1786,13 @@ function buildInstanced(scene) {
     const ry = rnd() * Math.PI * 2;
     const t = 0.8 + rnd() * 0.42;
     push('pineTrunk', x, y - 0.15, z, s, s, s, ry, tint(0.72 * t, 0.6 * t, 0.48 * t));
-    push('pineNeedle', x, y - 0.15, z, s, s * (0.9 + rnd() * 0.28), s, ry, tint(0.72 * t, 0.95 * t, 0.7 * t));
+    push('pineCanopy', x, y - 0.15, z, s, s * (0.9 + rnd() * 0.28), s, ry, tint(0.8 * t, 1.0 * t, 0.72 * t));
+    if (rnd() > 0.72) push('pineCanopy', x + 0.6, y - 0.15, z - 0.4, s * 0.72, s * 0.8, s * 0.72, ry + 1.4, tint(0.9 * t, 1.05 * t, 0.8 * t));
     pineCount++;
   }
 
   /* 대나무 */
-  for (let i = 0; i < 1900; i++) {
+  for (let i = 0; i < 1350; i++) {
     const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.6);
     const x = BAMBOO.x + Math.cos(a) * r * 58, z = BAMBOO.z + Math.sin(a) * r * 44;
     if (Math.hypot(x, z) < 34) continue;
@@ -1275,6 +1804,29 @@ function buildInstanced(scene) {
     const t = 0.85 + rnd() * 0.3;
     push('bambooStalk', x, y - 0.1, z, s, s * (0.9 + rnd() * 0.4), s, rnd() * 6.28, tint(0.85 * t, 0.9 * t, 0.62 * t));
     push('bambooLeaf', x, y - 0.1, z, s, s * (0.86 + rnd() * 0.4), s, rnd() * 6.28, tint(0.9 * t, 1.0 * t, 0.72 * t));
+  }
+
+  /* 단풍나무 — 가을빛 잎 군집 */
+  {
+    let mapleCount = 0;
+    for (let i = 0; i < 1400 && mapleCount < 120; i++) {
+      const x = (rnd() * 2 - 1) * 240, z = (rnd() * 2 - 1) * 240;
+      if (Math.hypot(x, z) < 30) continue;
+      if (Math.hypot(x - ALTAR.x, z - ALTAR.z) < 28) continue;
+      if (pathDist(x, z) < 4.2) continue;
+      if (Math.hypot(x - POND.x, z - POND.z) < 27) continue;
+      if (Math.hypot((x - BAMBOO.x) / 1.3, (z - BAMBOO.z)) < 50) continue;
+      const sl = slopeAt(x, z);
+      if (sl > 0.4) continue;
+      const dens = fbm(x * 0.02 + 31, z * 0.02, 2);
+      if (dens < 0.02 && rnd() > 0.35) continue;
+      const y = heightAt(x, z);
+      const s = 0.85 + rnd() * 0.5;
+      const t = 0.85 + rnd() * 0.35;
+      push('mapleTrunk', x, y - 0.1, z, s, s * (0.95 + rnd() * 0.2), s, rnd() * 6.28, tint(0.7 * t, 0.55 * t, 0.45 * t));
+      push('mapleLeaf', x, y - 0.1, z, s, s * (0.9 + rnd() * 0.25), s, rnd() * 6.28, tint(t, 0.92 * t, 0.72 * t));
+      mapleCount++;
+    }
   }
 
   /* 바위 */
@@ -1295,7 +1847,7 @@ function buildInstanced(scene) {
   }
 
   /* 풀 */
-  for (let i = 0; i < 30000; i++) {
+  for (let i = 0; i < 34000; i++) {
     const x = (rnd() * 2 - 1) * 270, z = (rnd() * 2 - 1) * 270;
     if (pathDist(x, z) < 1.9) continue;
     if (Math.hypot(x, z) < 23.5) continue;
@@ -1304,24 +1856,26 @@ function buildInstanced(scene) {
     const sl = slopeAt(x, z);
     if (sl > 0.40) continue;
     const y = heightAt(x, z);
-    const s = 0.65 + rnd() * 0.8;
-    const t = 0.72 + rnd() * 0.3;
-    push('grass', x, y - 0.05, z, s, s * (0.85 + rnd() * 0.75), s, rnd() * 6.28, tint(0.78 * t, 0.9 * t, 0.62 * t));
+    const s = 0.55 + rnd() * 0.75;
+    const t = 0.66 + rnd() * 0.42;
+    push('grass', x, y - 0.06, z, s * (0.85 + rnd() * 0.4), s * (0.7 + rnd() * 0.6), s * (0.85 + rnd() * 0.4), rnd() * 6.28, tint(0.82 * t, 0.94 * t, 0.62 * t));
   }
 
-  /* 물가 갈대 */
-  for (let i = 0; i < 700; i++) {
-    const a = rnd() * Math.PI * 2, r = 19 + rnd() * 9;
+  /* 물가 갈대 — 물가선 바로 바깥에만 */
+  for (let i = 0; i < 1400; i++) {
+    const a = rnd() * Math.PI * 2, r = 20 + Math.pow(rnd(), 0.7) * 10;
     const x = POND.x + Math.cos(a) * r, z = POND.z + Math.sin(a) * r;
     const y = heightAt(x, z);
-    if (y < POND_Y + 0.1) continue;
-    const s = 0.7 + rnd() * 0.7;
-    push('reed', x, y - 0.05, z, s, s * (0.85 + rnd() * 0.6), s, rnd() * 6.28, tint(0.9, 0.9, 0.72));
+    if (y < POND_Y + 0.02 || y > POND_Y + 1.6) continue;
+    const s = 0.6 + rnd() * 0.5;
+    push('reed', x, y - 0.06, z, s, s * (0.8 + rnd() * 0.55), s, rnd() * 6.28, tint(0.86, 0.88, 0.66));
   }
 
   const specs = {
     pineTrunk: { geo: pine.trunk, mat: MAT.bark, shadow: true },
-    pineNeedle: { geo: pine.needle, mat: MAT.pineNeedle, shadow: true },
+    pineCanopy: { geo: pine.needle, mat: MAT.pineCanopy, shadow: false },
+    mapleTrunk: { geo: maple.trunk, mat: MAT.mapleTrunk, shadow: false },
+    mapleLeaf: { geo: maple.leaf, mat: MAT.mapleLeaf, shadow: false },
     bambooStalk: { geo: bamboo.stalk, mat: MAT.bambooStalk, shadow: false },
     bambooLeaf: { geo: bamboo.leaf, mat: MAT.bambooLeaf, shadow: false },
     rock0: { geo: rockGeos[0], mat: MAT.rock, shadow: false },
@@ -1359,63 +1913,123 @@ function buildInstanced(scene) {
   return meshes;
 }
 
-/* 소나무 — 굽은 줄기 + 가지 + 입체 바늘 군집 (알파 컷 없이 실루엣) */
+/* 소나무 — 굽은 줄기 + 다층 잎 군집 (solid 재질 + 노이즈 변형) */
 function buildPineGeo() {
   const trunkParts = [];
   const canopyParts = [];
   const rnd = mulberry32(5522);
+  const TAU = Math.PI * 2;
 
-  const trunk = new THREE.CylinderGeometry(0.12, 0.32, 3.8, 8, 5);
-  trunk.translate(0, 1.9, 0);
+  const bend = (y) => Math.sin(y * 0.7) * 0.22 + y * y * 0.012;
+
+  const trunk = new THREE.CylinderGeometry(0.1, 0.34, 4.2, 7, 6);
+  trunk.translate(0, 2.1, 0);
   {
     const p = trunk.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i);
-      const bend = Math.sin(y * 0.75) * 0.2 + y * y * 0.016;
-      p.setX(i, p.getX(i) + bend);
-      p.setZ(i, p.getZ(i) + Math.cos(y * 0.62) * 0.1);
+      p.setX(i, p.getX(i) + bend(y));
+      p.setZ(i, p.getZ(i) + Math.cos(y * 0.55) * 0.08);
     }
     trunk.computeVertexNormals();
   }
   trunkParts.push(trunk);
 
-  // 가지 + 잎 군집
-  const layers = 4;
-  for (let L = 0; L < layers; L++) {
-    const h = 1.6 + L * 0.66;
-    const len = 1.45 - L * 0.2;
-    const nBranch = L === 0 ? 3 : 4;
-    for (let b = 0; b < nBranch; b++) {
-      const a = (b / nBranch) * Math.PI * 2 + L * 0.8 + rnd() * 0.3;
-      const start = new THREE.Vector3(Math.sin(h * 0.75) * 0.2, h, Math.cos(h * 0.62) * 0.1);
-      const end = start.clone().add(new THREE.Vector3(Math.cos(a) * len, 0.1 + L * 0.06, Math.sin(a) * len));
-      const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 0.1, 0));
-      trunkParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([start, mid, end]), 3, 0.055, 4, false));
+  // 잎 군집 — 여러 높이의 가지 끝에 큰 덩어리 + 작은 덩어리
+  const blob = (cx, cy, cz, size, flat = 0.5, seed = 0, detail = 1) => {
+    const g = new THREE.IcosahedronGeometry(size, detail);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+      const n = valueNoise3(vx * 2.6 + seed, vy * 2.6, vz * 2.6 - seed);
+      const n2 = valueNoise3(vx * 6.1, vy * 6.1 + seed, vz * 6.1);
+      const k = 0.82 + n * 0.34 + n2 * 0.14;
+      p.setXYZ(i, vx * k, vy * flat * k, vz * k);
+    }
+    g.computeVertexNormals();
+    g.translate(cx, cy, cz);
+    canopyParts.push(g);
+  };
 
-      // 가지 끝 잎 덩어리 — 납작한 타원체
-      const size = 0.95 - L * 0.12 + rnd() * 0.25;
-      const blob = new THREE.IcosahedronGeometry(size, 1);
-      const p = blob.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
-        const n = valueNoise3(vx * 3 + L, vy * 3 + b, vz * 3, ) ;
-        p.setXYZ(i, vx * (0.9 + n * 0.25), vy * 0.45, vz * (0.9 + n * 0.25));
+  const layers = 5;
+  for (let L = 0; L < layers; L++) {
+    const h = 1.45 + L * 0.6;
+    const len = 1.62 - L * 0.24;
+    const nBranch = L < 2 ? 3 : 4;
+    for (let b = 0; b < nBranch; b++) {
+      const a = (b / nBranch) * TAU + L * 0.85 + rnd() * 0.35;
+      const sx = bend(h);
+      const start = new THREE.Vector3(sx, h, Math.cos(h * 0.55) * 0.08);
+      const end = start.clone().add(new THREE.Vector3(Math.cos(a) * len, 0.06 + L * 0.05, Math.sin(a) * len));
+      const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 0.08, 0));
+      trunkParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([start, mid, end]), 3, 0.05, 4, false));
+
+      const size = 0.86 - L * 0.1 + rnd() * 0.2;
+      blob(end.x, end.y + 0.12, end.z, size, 0.5, L + b);
+      // 다층 — 작은 군집으로 잎 결을 살린다
+      blob(end.x + (rnd() - 0.5) * 0.5, end.y + 0.28, end.z + (rnd() - 0.5) * 0.5, size * 0.6, 0.55, L * 3 + b, 0);
+      if (rnd() > 0.5) {
+        blob(end.x - (rnd() - 0.5) * 0.4, end.y - 0.02, end.z - (rnd() - 0.5) * 0.4, size * 0.48, 0.45, b * 2 + L, 0);
       }
-      blob.computeVertexNormals();
-      blob.translate(end.x, end.y + 0.1, end.z);
-      canopyParts.push(blob);
     }
   }
-  // 꼭대기 군집
-  for (let k = 0; k < 2; k++) {
-    const size = 0.85 + rnd() * 0.2;
-    const blob = new THREE.IcosahedronGeometry(size, 1);
-    blob.scale(1, 0.62, 1);
-    blob.translate((rnd() - 0.5) * 0.3, 4.25 + k * 0.35, (rnd() - 0.5) * 0.3);
-    canopyParts.push(blob);
+  // 꼭대기 — 위로 좁혀지는 군집
+  for (let k = 0; k < 3; k++) {
+    const s = 0.8 - k * 0.14;
+    blob(bend(4.2) + (rnd() - 0.5) * 0.24, 4.35 + k * 0.34, (rnd() - 0.5) * 0.24, s, 0.62, 20 + k, 0);
   }
 
   return { trunk: mergeSimple(trunkParts), needle: mergeSimple(canopyParts) };
+}
+
+/* 단풍나무 — 굽은 줄기 + 층진 잎 카드 */
+function buildMapleGeo() {
+  const trunkParts = [];
+  const leafParts = [];
+  const rnd = mulberry32(7734);
+  const TAU = Math.PI * 2;
+  const H = 3.1;
+
+  const trunk = new THREE.CylinderGeometry(0.09, 0.26, H, 7, 5);
+  trunk.translate(0, H / 2, 0);
+  {
+    const p = trunk.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      p.setX(i, p.getX(i) + Math.sin(y * 0.9) * 0.2);
+      p.setZ(i, p.getZ(i) + Math.sin(y * 0.5 + 1.2) * 0.12);
+    }
+    trunk.computeVertexNormals();
+  }
+  trunkParts.push(trunk);
+
+  const branch = (from, to, r) => {
+    const mid = from.clone().lerp(to, 0.55).add(new THREE.Vector3(0, 0.12, 0));
+    trunkParts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([from, mid, to]), 3, r, 4, false));
+  };
+
+  for (let L = 0; L < 3; L++) {
+    const h = 1.5 + L * 0.72;
+    const n = L === 0 ? 4 : 5;
+    for (let b = 0; b < n; b++) {
+      const a = (b / n) * TAU + L * 1.1 + rnd() * 0.5;
+      const len = 0.95 + rnd() * 0.5 - L * 0.12;
+      const from = new THREE.Vector3(Math.sin(h * 0.9) * 0.2, h, Math.sin(h * 0.5 + 1.2) * 0.12);
+      const to = from.clone().add(new THREE.Vector3(Math.cos(a) * len, 0.5 + rnd() * 0.3, Math.sin(a) * len));
+      branch(from, to, 0.045);
+      // 잎 카드 — 여러 방향으로 기울인 판
+      const cards = 3;
+      for (let c = 0; c < cards; c++) {
+        const size = 1.15 + rnd() * 0.5;
+        const plane = new THREE.PlaneGeometry(size, size * 0.95, 2, 2);
+        plane.rotateY(rnd() * Math.PI);
+        plane.rotateX(-0.5 + rnd() * 1.0);
+        plane.translate(to.x + (rnd() - 0.5) * 0.4, to.y + (rnd() - 0.5) * 0.3, to.z + (rnd() - 0.5) * 0.4);
+        leafParts.push(plane);
+      }
+    }
+  }
+  return { trunk: mergeSimple(trunkParts), leaf: mergeSimple(leafParts) };
 }
 
 /* 대나무 — 3대 클러스터 + 마디 + 잎 */
@@ -1514,7 +2128,7 @@ function buildAtmosphere(scene) {
   const rnd = mulberry32(4242);
 
   const mists = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 6; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: TEX.smoke, color: 0xc9c3b4, transparent: true,
       opacity: 0.10 + rnd() * 0.09, depthWrite: false, blending: THREE.NormalBlending,
@@ -1617,6 +2231,8 @@ export class World {
     this.templeDyn = temple.dyn;
     this.templeHanging = temple.hanging;
     this.templeFlags = temple.flags;
+    this.incense = temple.smoke;
+    this.lanternGlow = temple.lanternGlow;
     this.ruins = buildRuins(scene);
     const altar = buildAltar(scene);
     this.altar = { ...altar, unlocked: false };
@@ -1694,13 +2310,33 @@ export class World {
     this.lights.fill.target.position.set(playerPos.x, playerPos.y + 1.2, playerPos.z);
     this.lights.fill.target.updateMatrixWorld();
 
-    // 흔들리는 등롱
+    // 흔들리는 등롱 — 가까이 있을 때만 그린다
     for (const h of this.templeHanging) {
+      const d = h.obj.position.distanceTo(playerPos);
+      h.obj.visible = d < 26;
+      if (!h.obj.visible) continue;
       h.obj.rotation.z = Math.sin(elapsed * 1.1 + h.ph) * 0.08;
       h.obj.rotation.x = Math.cos(elapsed * 0.9 + h.ph) * 0.06;
     }
 
     const A = this.atmo;
+    // 향로 연기
+    if (this.incense) {
+      for (const S of this.incense) {
+        const pa = S.points.geometry.attributes.position;
+        for (let i = 0; i < S.data.length; i++) {
+          const d = S.data[i];
+          const e = S.emitters[d.e];
+          const t = (elapsed * d.sp * 0.20 + d.lift) % 1;
+          const sway = Math.sin(elapsed * 0.9 + d.ph + t * 4.2) * (0.1 + t * 0.75);
+          pa.setXYZ(i, e.x + d.off + sway, e.y + t * 3.6, e.z + d.off * 0.7 + Math.cos(elapsed * 0.7 + d.ph) * (0.08 + t * 0.5));
+        }
+        pa.needsUpdate = true;
+      }
+    }
+    if (this.lanternGlow) {
+      this.lanternGlow.material.opacity = 0.7 + Math.sin(elapsed * 3.1) * 0.07 + Math.sin(elapsed * 7.7) * 0.04;
+    }
     for (const m of A.mists) {
       const u = m.userData;
       m.position.x = u.baseX + Math.sin(elapsed * 0.042 * u.sp + u.ph) * 20;
