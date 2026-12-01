@@ -3,3 +3,6 @@ node_modules/
 package-lock.json
 package.json
 verify_result.json
+*.py
+__pycache__/
+*.log

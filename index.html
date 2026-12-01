@@ -16,8 +16,8 @@
     --jade:#7fb8a4;
     --blood:#c8483c;
     --stam:#c9a24a;
-    --panel:rgba(10,13,19,.58);
-    --panel-2:rgba(10,13,19,.78);
+    --panel:rgba(7,10,15,.86);
+    --panel-2:rgba(7,10,15,.92);
     --serif:"Batang","바탕","Nanum Myeongjo","Noto Serif KR","Songti SC",Georgia,serif;
     --sans:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
   }
@@ -95,8 +95,10 @@
   #quest .pip i.done{background:var(--gold);box-shadow:0 0 6px rgba(216,184,120,.6)}
   #quest .cnt{font-size:10px;color:rgba(233,226,210,.55);letter-spacing:.1em;margin-left:auto}
 
-  /* 우상단 하단 — 계측 */
-  #perf{position:absolute;right:22px;top:138px;text-align:right;font-size:9.5px;line-height:1.6;letter-spacing:.08em;color:rgba(233,226,210,.42);font-variant-numeric:tabular-nums}
+  /* 계측 — 기본 숨김, F3로 토글 */
+  #perf{position:absolute;right:22px;top:138px;text-align:right;font-size:9.5px;line-height:1.6;letter-spacing:.08em;color:rgba(233,226,210,.42);font-variant-numeric:tabular-nums;
+    opacity:0;pointer-events:none;transition:opacity .25s}
+  #perf.on{opacity:1}
   #perf b{color:rgba(216,184,120,.8);font-weight:400}
 
   /* 좌하단 — 조작 */
@@ -153,7 +155,7 @@
 
   /* ── 타이틀 ─────────────────────────────────────── */
   #title{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
-    background:radial-gradient(120% 90% at 50% 40%,rgba(6,9,13,.35),rgba(4,6,9,.86) 78%);transition:opacity .9s ease}
+    background:radial-gradient(120% 90% at 50% 42%,rgba(6,9,13,.18),rgba(4,6,9,.72) 82%);transition:opacity .9s ease}
   #title.hide{opacity:0;pointer-events:none}
   #title .inner{text-align:center;padding:0 26px;max-width:720px}
   #title .seal{width:52px;height:52px;margin:0 auto 20px;border:1px solid rgba(216,184,120,.5);transform:rotate(45deg);position:relative;display:flex;align-items:center;justify-content:center}
@@ -214,10 +216,22 @@
     #quest .obj{font-size:11px}
     #perf{display:none}
     #keys{display:none}
-    #glbBtn{right:12px;bottom:12px;font-size:9.5px;padding:6px 10px}
-    #glbPanel{right:12px;bottom:50px;width:236px}
-    #compass{width:60vw;top:8px}
-    #bossWrap{top:52px}
+    #glbBtn{right:12px;bottom:212px;font-size:9.5px;padding:6px 10px}
+    #glbPanel{right:12px;bottom:246px;width:236px}
+    #compass{top:106px;width:64vw;height:30px}
+    #hud:has(#bossWrap.on) #compass{opacity:0}
+    #bossWrap{top:106px}
+  }
+
+  @media (max-width:430px){
+    #stat{left:8px;top:8px;min-width:0;width:47vw;padding:8px 10px 9px}
+    #stat .who{gap:6px;margin-bottom:7px}
+    #stat .name{font-size:14px;letter-spacing:.14em}
+    #stat .lv{font-size:10px}
+    #quest{right:8px;top:8px;width:47vw;padding:7px 9px 8px}
+    #quest .region{font-size:11px;letter-spacing:.16em;margin-bottom:5px}
+    #compass{top:98px;width:72vw;height:26px}
+    #bossWrap{top:98px}
   }
 </style>
 </head>
@@ -260,7 +274,7 @@
     <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 <kbd>SHIFT</kbd> 질주 · 공중 대시</div>
     <div class="row"><kbd>SPACE</kbd> 경공 도약 <kbd>LMB</kbd> 3연 검격</div>
     <div class="row"><kbd>RMB</kbd> 패링 <kbd>Q</kbd> 태극 검진 <kbd>E</kbd> 뇌명 참</div>
-    <div class="row"><kbd>ESC</kbd> 시점 해제 <kbd>H</kbd> 도움말 <kbd>M</kbd> 소리 <kbd>G</kbd> GLB 슬롯</div>
+    <div class="row"><kbd>ESC</kbd> 시점 해제 <kbd>H</kbd> 도움말 <kbd>M</kbd> 소리 <kbd>G</kbd> GLB 슬롯 <kbd>F3</kbd> 계측</div>
   </div>
 
   <div id="glbBtn"><span class="dot"></span>TRIPO GLB</div>
@@ -333,6 +347,6 @@
   }
 }
 </script>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=35"></script>
 </body>
 </html>

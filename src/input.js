@@ -109,6 +109,7 @@ export class Input {
     const stick = document.getElementById('stick');
     const knob = document.getElementById('stickKnob');
     if (!stick) return;
+    if (this.isTouch) document.getElementById('touch')?.classList.add('on');
     const rect = () => stick.getBoundingClientRect();
     stick.addEventListener('touchstart', (e) => {
       const r = rect();
