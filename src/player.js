@@ -83,7 +83,7 @@ function buildSwordsman() {
       const cord = new THREE.MeshStandardMaterial({ color: 0x9c8a5e, roughness: 0.95 });
   const jade = new THREE.MeshStandardMaterial({ color: 0x4f8a6a, roughness: 0.3, metalness: 0.2 });
     const glowMat = new THREE.MeshBasicMaterial({
-    map: bladeGlowTexture(), color: 0x9fd0ff, transparent: true, opacity: 0.55,
+    map: bladeGlowTexture(), color: 0x9fd0ff, transparent: true, opacity: 0.34,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
   });
 
@@ -271,14 +271,14 @@ function buildSwordsman() {
     chin.position.set(0, -0.045, 0.072);
     chin.scale.set(1.0, 0.7, 0.8);
     head.add(chin);
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.021, 0.062, 7), skinShade);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.044, 7), skinShade);
     nose.rotation.x = 1.32;
-    nose.position.set(0, 0.05, 0.125);
+    nose.position.set(0, 0.048, 0.122);
     head.add(nose);
     for (const sx of [-1, 1]) {
-      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), skinShade);
-      socket.position.set(sx * 0.049, 0.077, 0.105);
-      socket.scale.set(1.35, 0.72, 0.35);
+      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 8), skinShade);
+      socket.position.set(sx * 0.048, 0.079, 0.108);
+      socket.scale.set(1.2, 0.5, 0.22);
       head.add(socket);
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 8), hair);
       eye.position.set(sx * 0.048, 0.078, 0.114);

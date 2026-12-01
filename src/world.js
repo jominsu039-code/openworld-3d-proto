@@ -979,8 +979,8 @@ function buildTemple(scene) {
       const r = 23.6 + rnd2() * 2.6;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const y = heightAt(x, z);
-      const bush = new THREE.Mesh(new THREE.SphereGeometry(0.5 + rnd2() * 0.7, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), rnd2() > 0.4 ? MAT.moss : MAT.mossDark);
-      bush.scale.set(1.1, 0.55 + rnd2() * 0.3, 1.1);
+      const bush = new THREE.Mesh(new THREE.SphereGeometry(0.32 + rnd2() * 0.45, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), rnd2() > 0.4 ? MAT.moss : MAT.mossDark);
+      bush.scale.set(1.15, 0.36 + rnd2() * 0.22, 1.15);
       bush.position.set(x, y - 0.1, z);
       bush.rotation.y = rnd2() * 6.28;
       g.add(bush);
