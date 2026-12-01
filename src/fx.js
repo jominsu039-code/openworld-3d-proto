@@ -402,7 +402,7 @@ export class FX {
     for (let i = 0; i < 3; i++) {
       const geo = new THREE.RingGeometry(2.2 + i * 1.4, 2.7 + i * 1.4, 64);
       const mat = new THREE.MeshBasicMaterial({
-        color: i === 1 ? 0xa8fff0 : 0x7fded0, transparent: true, opacity: 0.8,
+        color: i === 1 ? 0x9ff2e2 : 0x6fc4b6, transparent: true, opacity: 0.5,
         side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
       });
       const m = new THREE.Mesh(geo, mat);
@@ -416,13 +416,13 @@ export class FX {
           const p = e.t / e.life;
           m.rotation.z += spin * 0.05;
           m.scale.setScalar(0.7 + p * 0.9);
-          mat.opacity = (1 - p) * 0.85;
+          mat.opacity = (1 - p) * 0.5;
         },
         dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
       });
     }
     // 검기 기둥
-    const geo = new THREE.CylinderGeometry(0.6, 2.2, 7.5, 24, 1, true);
+    const geo = new THREE.CylinderGeometry(0.5, 1.9, 5.6, 20, 1, true);
     const mat = new THREE.ShaderMaterial({
       transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uT: { value: 0 }, uColor: { value: new THREE.Color(0x9fffe8) } },
@@ -432,11 +432,11 @@ export class FX {
         void main(){
           float a = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
           a *= 0.55 + 0.45 * sin(vUv.y * 24.0 - uT * 9.0);
-          gl_FragColor = vec4(uColor * 1.6, a * 0.75);
+          gl_FragColor = vec4(uColor * 1.05, a * 0.42);
         }`,
     });
     const pillar = new THREE.Mesh(geo, mat);
-    pillar.position.copy(pos).setY(pos.y + 3.7);
+    pillar.position.copy(pos).setY(pos.y + 2.8);
     this.scene.add(pillar);
     this.effects.push({
       obj: pillar, t: 0, life: 0.7,
