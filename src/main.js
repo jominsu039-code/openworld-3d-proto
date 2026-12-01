@@ -280,7 +280,8 @@ let lastRegionCheck = 0;
 
 function tick() {
   timer.update();
-  const raw = Math.min(timer.getDelta(), 0.05);
+  const realDelta = timer.getDelta();
+  const raw = Math.min(realDelta, 0.05);
   game.elapsed += raw;
 
   if (game.mode === 'title') {
@@ -332,7 +333,7 @@ function tick() {
 
   // 계측 (raw 시간 기준 실제 FPS)
   game.frames++;
-  game.fpsT += raw;
+  game.fpsT += Math.max(realDelta, 0.0001);
   if (game.fpsT > 0.5) {
     game.fps = game.frames / game.fpsT;
     game.frames = 0;

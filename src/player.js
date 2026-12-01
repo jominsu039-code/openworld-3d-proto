@@ -693,7 +693,7 @@ export class Player {
       const dir = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       this.vel.addScaledVector(dir, d.lunge * (d.heavy ? 1 : 0.6));
       this.camRig.kick(d.heavy ? 0.5 : 0.25);
-      const color = d.heavy ? 0xffd090 : 0xa8d8ff;
+      const color = d.heavy ? 0xffb257 : 0x6fc0ff;
       this.fx.slashArc(this.pos.clone().setY(this.pos.y + 1.15), this.yaw, {
         radius: d.reach, color, heavy: !!d.heavy, index: a.index,
       });

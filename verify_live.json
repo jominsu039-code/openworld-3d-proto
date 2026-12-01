@@ -1,14 +1,14 @@
 {
   "url": "http://127.0.0.1:8765/",
-  "loadMs": 5387,
+  "loadMs": 6005,
   "timing": {
-    "build": 979,
-    "firstRender": 815
+    "build": 959,
+    "firstRender": 1086
   },
   "setup": {
     "enemy": {
-      "x": 30.8,
-      "z": 26.8,
+      "x": 30.7,
+      "z": 26.7,
       "hp": 95
     },
     "name": "타락한 수호자"
@@ -42,7 +42,7 @@
   "boss": {
     "mode": "playing",
     "hp": 120,
-    "stamina": 72,
+    "stamina": 73,
     "state": "skill_e",
     "pos": {
       "x": 0,
@@ -54,27 +54,35 @@
     "bossAlive": true,
     "bossUnsealed": true,
     "enemies": 6,
-    "calls": 214,
+    "calls": 217,
     "triangles": 191030,
-    "fps": 25.9,
+    "fps": 0.5,
     "playTime": 1.7,
     "combo": 2,
     "glb": null
   },
   "glb": {
-    "status": ""
+    "last": {
+      "name": "sample_prop.meshopt.glb",
+      "meshes": 5,
+      "skinned": 0,
+      "tris": 96,
+      "animations": 0,
+      "meshopt": true
+    },
+    "status": "샘플(meshopt) 로드 완료 — 5개 메시 · 96 삼각형 · EXT_meshopt_compression 디코딩 성공"
   },
   "perf": {
-    "fps": 0.7,
-    "calls": 191,
-    "triangles": 234256,
-    "geometries": 215,
+    "fps": 0.5,
+    "calls": 217,
+    "triangles": 190868,
+    "geometries": 220,
     "textures": 12
   },
   "final": {
     "mode": "playing",
     "hp": 120,
-    "stamina": 83,
+    "stamina": 82,
     "state": "idle",
     "pos": {
       "x": 0,
@@ -86,17 +94,23 @@
     "bossAlive": true,
     "bossUnsealed": true,
     "enemies": 6,
-    "calls": 191,
-    "triangles": 234256,
-    "fps": 23,
-    "playTime": 2.2,
+    "calls": 217,
+    "triangles": 190868,
+    "fps": 0.4,
+    "playTime": 2.1,
     "combo": 2,
-    "glb": null
+    "glb": {
+      "name": "sample_prop.meshopt.glb",
+      "meshes": 5,
+      "skinned": 0,
+      "tris": 96,
+      "animations": 0,
+      "meshopt": true
+    }
   },
-  "errors": [
-    "Failed to load resource: the server responded with a status of 404 (File not found)"
-  ],
+  "errors": [],
   "consoleSample": [
-    "error: Failed to load resource: the server responded with a status of 404 (File not found)"
+    "log: [GLB] sample_prop.meshopt.glb: mesh 5, skinned 0, tri 96, anim 0, meshopt true",
+    "log: [GLB] sample placed"
   ]
 }

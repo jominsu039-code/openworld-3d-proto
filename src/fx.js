@@ -78,43 +78,34 @@ export class FX {
   }
 
   slashArc(pos, yaw, { radius = 3, color = 0xd8ecff, heavy = false, index = 0 } = {}) {
-    const inner = heavy ? radius * 0.28 : radius * 0.45;
-    const geo = new THREE.RingGeometry(inner, radius, 40, 1, -Math.PI * 0.62, Math.PI * 1.24);
+    // 얇은 초승달 형태의 검기 — 휘두른 궤적만 남긴다
+    const inner = radius * (heavy ? 0.80 : 0.86);
+    const geo = new THREE.RingGeometry(inner, radius, 48, 1, -Math.PI * 0.72, Math.PI * 1.44);
     const mat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
+      color, transparent: true, opacity: 0.34, side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     const m = new THREE.Mesh(geo, mat);
     m.position.copy(pos);
-    m.rotation.x = -Math.PI / 2 + (heavy ? -0.55 : 0.12);
-    m.rotation.z = 0;
-    m.rotation.y = yaw - Math.PI / 2 + (index === 1 ? Math.PI : 0);
-    if (heavy) m.position.y += 0.5;
+    if (heavy) {
+      // 수직 내려베기 — 정면 평면
+      m.rotation.set(0, yaw - Math.PI / 2, 0);
+      m.position.y += 0.15;
+    } else {
+      // 가로·역베기 — 살짝 기울인 수평 궤적
+      m.rotation.set(-Math.PI / 2 + 0.42, yaw - Math.PI / 2 + (index === 1 ? Math.PI : 0), 0);
+      m.rotation.order = 'YXZ';
+    }
     this.scene.add(m);
-    const life = heavy ? 0.34 : 0.22;
+    const life = heavy ? 0.30 : 0.20;
     this.effects.push({
       obj: m, t: 0, life,
-      update(e, dt) {
+      update(e) {
         const p = e.t / e.life;
-        m.scale.setScalar(0.72 + p * 0.55);
-        mat.opacity = (1 - p) * (heavy ? 0.6 : 0.5);
-        if (heavy) m.position.y += dt * 0.6;
+        m.scale.setScalar(0.78 + p * 0.5);
+        mat.opacity = (1 - p) * (heavy ? 0.42 : 0.30);
       },
       dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
-    });
-    // 잔상 한 겹
-    const geo2 = geo.clone();
-    const mat2 = mat.clone();
-    mat2.opacity = 0.16;
-    const m2 = m.clone();
-    m2.material = mat2; m2.geometry = geo2;
-    m2.scale.setScalar(1.18);
-    m2.rotation.y += 0.1;
-    this.scene.add(m2);
-    this.effects.push({
-      obj: m2, t: 0, life: life * 1.5,
-      update(e) { mat2.opacity = (1 - e.t / e.life) * 0.14; m2.scale.setScalar(1.18 + e.t * 1.2); },
-      dispose: () => { this.scene.remove(m2); geo2.dispose(); mat2.dispose(); },
     });
   }
 
