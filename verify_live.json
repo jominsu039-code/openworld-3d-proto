@@ -1,14 +1,14 @@
 {
-  "url": "http://127.0.0.1:8765/",
-  "loadMs": 6005,
+  "url": "https://jominsu039-code.github.io/openworld-3d-proto/",
+  "loadMs": 4829,
   "timing": {
-    "build": 959,
-    "firstRender": 1086
+    "build": 775,
+    "firstRender": 1067
   },
   "setup": {
     "enemy": {
-      "x": 30.7,
-      "z": 26.7,
+      "x": 30.9,
+      "z": 27.4,
       "hp": 95
     },
     "name": "타락한 수호자"
@@ -42,7 +42,7 @@
   "boss": {
     "mode": "playing",
     "hp": 120,
-    "stamina": 73,
+    "stamina": 71,
     "state": "skill_e",
     "pos": {
       "x": 0,
@@ -54,11 +54,11 @@
     "bossAlive": true,
     "bossUnsealed": true,
     "enemies": 6,
-    "calls": 217,
-    "triangles": 191030,
+    "calls": 450,
+    "triangles": 277802,
     "fps": 0.5,
     "playTime": 1.7,
-    "combo": 2,
+    "combo": 1,
     "glb": null
   },
   "glb": {
@@ -73,17 +73,17 @@
     "status": "샘플(meshopt) 로드 완료 — 5개 메시 · 96 삼각형 · EXT_meshopt_compression 디코딩 성공"
   },
   "perf": {
-    "fps": 0.5,
-    "calls": 217,
-    "triangles": 190868,
-    "geometries": 220,
-    "textures": 12
+    "fps": 0.9,
+    "calls": 455,
+    "triangles": 277896,
+    "geometries": 344,
+    "textures": 11
   },
   "final": {
     "mode": "playing",
     "hp": 120,
     "stamina": 82,
-    "state": "idle",
+    "state": "skill_e",
     "pos": {
       "x": 0,
       "y": 16,
@@ -94,11 +94,11 @@
     "bossAlive": true,
     "bossUnsealed": true,
     "enemies": 6,
-    "calls": 217,
-    "triangles": 190868,
-    "fps": 0.4,
-    "playTime": 2.1,
-    "combo": 2,
+    "calls": 455,
+    "triangles": 277896,
+    "fps": 0.3,
+    "playTime": 2.3,
+    "combo": 1,
     "glb": {
       "name": "sample_prop.meshopt.glb",
       "meshes": 5,
@@ -111,6 +111,9 @@
   "errors": [],
   "consoleSample": [
     "log: [GLB] sample_prop.meshopt.glb: mesh 5, skinned 0, tri 96, anim 0, meshopt true",
-    "log: [GLB] sample placed"
+    "log: [GLB] sample placed",
+    "warning: WebGL: CONTEXT_LOST_WEBGL: loseContext: context lost",
+    "log: THREE.WebGLRenderer: Context Lost.",
+    "log: THREE.WebGLRenderer: Context Restored."
   ]
 }

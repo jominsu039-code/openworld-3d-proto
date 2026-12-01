@@ -82,7 +82,7 @@ export class FX {
     const inner = radius * (heavy ? 0.80 : 0.86);
     const geo = new THREE.RingGeometry(inner, radius, 48, 1, -Math.PI * 0.72, Math.PI * 1.44);
     const mat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.34, side: THREE.DoubleSide,
+      color, transparent: true, opacity: 0.20, side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     const m = new THREE.Mesh(geo, mat);
@@ -103,7 +103,7 @@ export class FX {
       update(e) {
         const p = e.t / e.life;
         m.scale.setScalar(0.78 + p * 0.5);
-        mat.opacity = (1 - p) * (heavy ? 0.42 : 0.30);
+        mat.opacity = (1 - p) * (heavy ? 0.26 : 0.18);
       },
       dispose: () => { this.scene.remove(m); geo.dispose(); mat.dispose(); },
     });
@@ -161,7 +161,7 @@ export class FX {
   hitSpark(pos, color = 0xffe0a0, count = 14, power = 1) {
     this.pool.burst(pos, color, count, 6 * power, 0.25);
     const g = new THREE.RingGeometry(0.1, 0.34, 16);
-    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
     const ring = new THREE.Mesh(g, m);
     ring.position.copy(pos);
     ring.lookAt(pos.clone().add(new THREE.Vector3(0, 0.2, 1)));
