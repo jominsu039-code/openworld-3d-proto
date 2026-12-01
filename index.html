@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#0c0f14" />
+<title>검연 · 잊혀진 제단 — 오픈월드 3D 액션 프로토타입</title>
+<style>
+  :root{
+    --ink:#0b0e13;
+    --ink-2:#111722;
+    --paper:#e9e2d2;
+    --gold:#d8b878;
+    --gold-dim:rgba(216,184,120,.34);
+    --jade:#7fb8a4;
+    --blood:#c8483c;
+    --stam:#c9a24a;
+    --panel:rgba(10,13,19,.58);
+    --panel-2:rgba(10,13,19,.78);
+    --serif:"Batang","바탕","Nanum Myeongjo","Noto Serif KR","Songti SC",Georgia,serif;
+    --sans:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#080a0e;color:var(--paper);font-family:var(--sans)}
+  #app{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%;outline:none}
+
+  /* ── 분위기 오버레이 ─────────────────────────────── */
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:
+      radial-gradient(120% 90% at 50% 45%, rgba(0,0,0,0) 42%, rgba(4,6,10,.46) 100%),
+      linear-gradient(180deg, rgba(8,12,18,.22) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 76%, rgba(4,7,11,.34) 100%);
+    mix-blend-mode:multiply}
+  #grain{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:.045;
+    background-image:url("data:image/png;base64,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");
+    background-repeat:repeat;background-size:96px 96px}
+  #flash{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:#fff;transition:opacity .18s ease-out}
+
+  /* ── HUD 공통 ────────────────────────────────────── */
+  #hud{position:fixed;inset:0;z-index:6;pointer-events:none;opacity:0;transition:opacity .6s ease}
+  #hud.on{opacity:1}
+  .panel{position:absolute;background:var(--panel);border:1px solid var(--gold-dim);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .panel::before,.panel::after{content:"";position:absolute;width:9px;height:9px;border:1px solid var(--gold);opacity:.7}
+  .panel::before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+  .panel::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+  .k{font-family:var(--serif);letter-spacing:.14em;font-size:10px;color:rgba(233,226,210,.55);text-transform:uppercase}
+
+  /* 좌상단 — 검객 상태 */
+  #stat{left:22px;top:20px;padding:12px 16px 13px;min-width:268px}
+  #stat .who{display:flex;align-items:baseline;gap:9px;margin-bottom:9px}
+  #stat .name{font-family:var(--serif);font-size:19px;letter-spacing:.2em;color:#f0e8d6;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+  #stat .rank{font-size:10px;letter-spacing:.22em;color:var(--gold);opacity:.85}
+  #stat .lv{margin-left:auto;font-size:11px;color:rgba(233,226,210,.6);letter-spacing:.1em}
+  .bar{position:relative;height:9px;background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.09);overflow:hidden;margin-bottom:6px}
+  .bar>i{position:absolute;inset:0;width:100%;transform-origin:left center;transition:transform .18s ease-out;}
+  .bar>i.ghost{background:rgba(200,72,60,.45);transition:transform .55s ease-out .12s}
+  #hpFill{background:linear-gradient(90deg,#8d2f2a,#c8483c 55%,#e0695a)}
+  #stFill{background:linear-gradient(90deg,#6d5a24,#c9a24a 60%,#e6c675)}
+  .bar .lbl{position:absolute;right:5px;top:-1px;font-size:8px;letter-spacing:.1em;color:rgba(255,255,255,.62);line-height:9px}
+  #stat .nums{display:flex;justify-content:space-between;font-size:10px;color:rgba(233,226,210,.5);letter-spacing:.06em;margin-top:2px}
+
+  /* 상단 중앙 — 나침반 */
+  #compass{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(560px,54vw);height:38px;overflow:hidden;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
+    mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+  #compassTrack{position:absolute;inset:0}
+  .cm{position:absolute;top:13px;transform:translateX(-50%);font-family:var(--serif);font-size:11px;letter-spacing:.16em;color:rgba(233,226,210,.5)}
+  .cm.major{color:rgba(240,232,214,.85);font-size:12px}
+  .cm.tick{width:1px;height:6px;top:20px;background:rgba(233,226,210,.25)}
+  .mk{position:absolute;top:2px;transform:translateX(-50%);font-size:10px;letter-spacing:.08em;white-space:nowrap;
+    padding:1px 5px;border:1px solid rgba(216,184,120,.4);color:var(--gold);background:rgba(8,10,14,.55)}
+  .mk.boss{color:#e08b7e;border-color:rgba(200,72,60,.5)}
+  .mk.here{color:var(--jade);border-color:rgba(127,184,164,.45)}
+  #compassNeedle{position:absolute;left:50%;bottom:1px;width:1px;height:9px;background:var(--gold); opacity:.8;transform:translateX(-50%)}
+
+  /* 보스 바 */
+  #bossWrap{position:absolute;left:50%;top:64px;transform:translateX(-50%);width:min(620px,70vw);display:none;text-align:center}
+  #bossWrap.on{display:block;animation:bossIn .5s ease}
+  @keyframes bossIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+  #bossName{font-family:var(--serif);font-size:14px;letter-spacing:.34em;color:#f1dcc8;margin-bottom:5px;text-shadow:0 2px 10px #000}
+  #bossBar{height:7px;background:rgba(0,0,0,.55);border:1px solid rgba(200,72,60,.45);position:relative;overflow:hidden}
+  #bossFill{position:absolute;inset:0;transform-origin:left;background:linear-gradient(90deg,#5c1410,#b8402f 70%,#e0705c)}
+  #bossBar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 9.9%,rgba(0,0,0,.35) 10%)}
+
+  /* 우상단 — 목표 / 구역 */
+  #quest{right:22px;top:20px;width:262px;padding:11px 14px 12px}
+  #quest .region{font-family:var(--serif);font-size:12px;letter-spacing:.26em;color:var(--jade);margin-bottom:7px;display:flex;gap:7px;align-items:center}
+  #quest .region::before{content:"";width:5px;height:5px;background:var(--jade);transform:rotate(45deg);opacity:.9}
+  #quest .obj{font-size:12.5px;line-height:1.5;color:#f0e8d6;letter-spacing:.02em}
+  #quest .prog{margin-top:7px;display:flex;align-items:center;gap:8px}
+  #quest .pip{display:flex;gap:5px}
+  #quest .pip i{width:14px;height:3px;background:rgba(255,255,255,.18);transition:background .3s}
+  #quest .pip i.done{background:var(--gold);box-shadow:0 0 6px rgba(216,184,120,.6)}
+  #quest .cnt{font-size:10px;color:rgba(233,226,210,.55);letter-spacing:.1em;margin-left:auto}
+
+  /* 우상단 하단 — 계측 */
+  #perf{position:absolute;right:22px;top:138px;text-align:right;font-size:9.5px;line-height:1.6;letter-spacing:.08em;color:rgba(233,226,210,.42);font-variant-numeric:tabular-nums}
+  #perf b{color:rgba(216,184,120,.8);font-weight:400}
+
+  /* 좌하단 — 조작 */
+  #keys{position:absolute;left:22px;bottom:20px;padding:9px 13px 10px;transition:opacity .3s,transform .3s}
+  #keys.hide{opacity:0;transform:translateY(6px)}
+  #keys .row{display:flex;gap:7px;align-items:center;font-size:10.5px;color:rgba(233,226,210,.55);margin:3px 0;letter-spacing:.03em}
+  #keys kbd{display:inline-block;min-width:19px;padding:1px 5px;text-align:center;font-family:var(--sans);font-size:9.5px;
+    color:#efe6d4;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-bottom-color:rgba(0,0,0,.4);border-radius:2px;letter-spacing:.04em}
+  #keys .ttl{font-family:var(--serif);font-size:10px;letter-spacing:.22em;color:var(--gold);opacity:.7;margin-bottom:5px}
+
+  /* 우하단 — GLB */
+  #glbBtn{position:absolute;right:22px;bottom:20px;pointer-events:auto;cursor:pointer;
+    padding:8px 13px;background:var(--panel);border:1px solid var(--gold-dim);color:var(--gold);
+    font-family:var(--serif);font-size:11px;letter-spacing:.16em;display:flex;gap:8px;align-items:center;transition:background .2s,border-color .2s}
+  #glbBtn:hover{background:rgba(216,184,120,.13);border-color:rgba(216,184,120,.6)}
+  #glbBtn .dot{width:5px;height:5px;background:var(--jade);border-radius:50%;box-shadow:0 0 7px var(--jade)}
+  #glbPanel{position:absolute;right:22px;bottom:62px;width:274px;padding:13px 15px 14px;display:none;pointer-events:auto}
+  #glbPanel.on{display:block;animation:pop .22s ease}
+  @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  #glbPanel h4{margin:0 0 3px;font-family:var(--serif);font-size:12px;letter-spacing:.18em;color:#f0e8d6;font-weight:400}
+  #glbPanel p{margin:0 0 9px;font-size:10.5px;line-height:1.55;color:rgba(233,226,210,.5)}
+  #dropZone{border:1px dashed rgba(216,184,120,.42);padding:15px 8px;text-align:center;font-size:10.5px;letter-spacing:.08em;
+    color:rgba(233,226,210,.55);cursor:pointer;transition:.2s;background:rgba(255,255,255,.02)}
+  #dropZone:hover,#dropZone.hot{background:rgba(216,184,120,.1);border-color:var(--gold);color:var(--gold)}
+  #glbRow{display:flex;gap:6px;margin-top:8px}
+  #glbRow button{flex:1;padding:6px 0;font-family:var(--sans);font-size:10px;letter-spacing:.06em;cursor:pointer;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:rgba(233,226,210,.75)}
+  #glbRow button:hover{background:rgba(216,184,120,.14);border-color:var(--gold-dim);color:var(--gold)}
+  #glbStatus{margin-top:9px;font-size:10px;line-height:1.5;color:var(--jade);min-height:14px;letter-spacing:.02em}
+  #glbStatus.err{color:#e08b7e}
+
+  /* 중앙 토스트 */
+  #toast{position:absolute;left:50%;top:23%;transform:translate(-50%,-50%);text-align:center;opacity:0;transition:opacity .45s}
+  #toast.on{opacity:1}
+  #toast .t1{font-family:var(--serif);font-size:23px;letter-spacing:.34em;color:#f4ecda;text-shadow:0 2px 20px rgba(0,0,0,.95),0 0 40px rgba(216,184,120,.28)}
+  #toast .t2{font-size:11px;letter-spacing:.24em;color:var(--gold);margin-top:7px;opacity:.9}
+
+  /* 데미지 숫자 · 적 체력바 */
+  #dmgLayer,#barLayer{position:absolute;inset:0;overflow:hidden}
+  .dmg{position:absolute;transform:translate(-50%,-50%);font-family:var(--serif);font-weight:700;
+    font-size:17px;color:#fff3d8;text-shadow:0 2px 6px rgba(0,0,0,.9);will-change:transform,opacity;letter-spacing:.02em}
+  .dmg.crit{font-size:25px;color:#ffd089}
+  .dmg.hurt{color:#e56a5c;font-size:15px}
+  .dmg.parry{color:#a7e2ff;font-size:14px;letter-spacing:.14em}
+  .ebar{position:absolute;width:74px;transform:translate(-50%,-100%);will-change:transform;transition:opacity .25s}
+  .ebar .nb{font-size:9.5px;letter-spacing:.1em;color:rgba(233,226,210,.72);text-align:center;text-shadow:0 1px 4px #000;margin-bottom:2px;white-space:nowrap}
+  .ebar .bg{height:4px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.16);position:relative;overflow:hidden}
+  .ebar .fl{position:absolute;inset:0;transform-origin:left;background:linear-gradient(90deg,#8a2b24,#d0523f);transition:transform .12s linear}
+  .ebar.windup .nb{color:#ff9d8c}
+
+  /* 피격 비네트 */
+  #hurtFx{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .45s ease-out;
+    background:radial-gradient(120% 100% at 50% 50%,rgba(0,0,0,0) 45%,rgba(150,26,20,.55) 100%)}
+
+  /* ── 타이틀 ─────────────────────────────────────── */
+  #title{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(120% 90% at 50% 40%,rgba(6,9,13,.35),rgba(4,6,9,.86) 78%);transition:opacity .9s ease}
+  #title.hide{opacity:0;pointer-events:none}
+  #title .inner{text-align:center;padding:0 26px;max-width:720px}
+  #title .seal{width:52px;height:52px;margin:0 auto 20px;border:1px solid rgba(216,184,120,.5);transform:rotate(45deg);position:relative;display:flex;align-items:center;justify-content:center}
+  #title .seal::after{content:"劍";position:absolute;transform:rotate(-45deg);font-family:var(--serif);font-size:21px;color:var(--gold)}
+  #title h1{margin:0;font-family:var(--serif);font-weight:400;font-size:clamp(40px,7vw,74px);letter-spacing:.22em;
+    color:#f6eedb;text-shadow:0 4px 40px rgba(0,0,0,.9),0 0 90px rgba(216,184,120,.16)}
+  #title .sub{margin:14px 0 0;font-family:var(--serif);font-size:clamp(11px,1.5vw,14px);letter-spacing:.5em;color:rgba(216,184,120,.8)}
+  #title .rule{width:200px;height:1px;margin:22px auto;background:linear-gradient(90deg,transparent,rgba(216,184,120,.55),transparent)}
+  #title .desc{font-size:12px;line-height:1.9;color:rgba(233,226,210,.52);letter-spacing:.05em;margin-bottom:26px}
+  #startBtn{pointer-events:auto;cursor:pointer;display:inline-flex;align-items:center;gap:12px;padding:13px 40px;
+    background:linear-gradient(180deg,rgba(216,184,120,.16),rgba(216,184,120,.05));
+    border:1px solid rgba(216,184,120,.55);color:#f6eedb;font-family:var(--serif);font-size:14px;letter-spacing:.32em;
+    transition:.25s}
+  #startBtn:hover{background:linear-gradient(180deg,rgba(216,184,120,.3),rgba(216,184,120,.12));box-shadow:0 0 34px rgba(216,184,120,.22);letter-spacing:.38em}
+  #startBtn:disabled{opacity:.45;cursor:wait}
+  #title .ctrl{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;margin-top:26px;font-size:10.5px;color:rgba(233,226,210,.4);letter-spacing:.05em}
+  #title .ctrl span{display:inline-flex;gap:6px;align-items:center}
+  #title .ctrl b{color:rgba(233,226,210,.72);font-weight:400}
+  #load{position:fixed;left:0;right:0;bottom:0;height:2px;background:rgba(216,184,120,.12);z-index:22}
+  #loadFill{height:100%;width:0;background:var(--gold);transition:width .4s ease}
+  #title .credit{position:absolute;bottom:22px;left:0;right:0;text-align:center;font-size:9.5px;letter-spacing:.14em;color:rgba(233,226,210,.24)}
+
+  /* ── 사망 / 승리 ─────────────────────────────────── */
+  #endScreen{position:fixed;inset:0;z-index:19;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(90% 80% at 50% 50%,rgba(24,6,4,.55),rgba(3,4,6,.93));}
+  #endScreen.on{display:flex}
+  #endScreen.win{background:radial-gradient(90% 80% at 50% 45%,rgba(24,18,6,.5),rgba(3,4,6,.92))}
+  #endScreen .box{text-align:center}
+  #endScreen h2{font-family:var(--serif);font-weight:400;font-size:clamp(34px,6vw,58px);letter-spacing:.36em;margin:0 0 12px;color:#f5e9d3}
+  #endScreen p{font-size:12px;letter-spacing:.2em;color:rgba(233,226,210,.55);margin:0 0 26px}
+  #endStats{display:flex;gap:32px;justify-content:center;margin-bottom:30px;font-size:11px;color:rgba(233,226,210,.6);letter-spacing:.1em}
+  #endStats b{display:block;font-family:var(--serif);font-size:22px;color:var(--gold);margin-bottom:4px;letter-spacing:.04em}
+  #retryBtn{pointer-events:auto;cursor:pointer;padding:11px 34px;background:rgba(216,184,120,.1);
+    border:1px solid rgba(216,184,120,.5);color:#f6eedb;font-family:var(--serif);font-size:12px;letter-spacing:.28em}
+
+  /* ── 모바일 ─────────────────────────────────────── */
+  #touch{position:absolute;inset:0;display:none;pointer-events:none}
+  #touch.on{display:block}
+  #stick{position:absolute;left:26px;bottom:26px;width:118px;height:118px;border-radius:50%;
+    border:1px solid rgba(233,226,210,.22);background:radial-gradient(circle,rgba(255,255,255,.05),rgba(255,255,255,0) 70%);pointer-events:auto}
+  #stickKnob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+    background:rgba(216,184,120,.28);border:1px solid rgba(216,184,120,.55)}
+  .tbtn{position:absolute;pointer-events:auto;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-family:var(--serif);font-size:12px;letter-spacing:.06em;color:#f2e9d7;
+    background:rgba(20,24,32,.5);border:1px solid rgba(216,184,120,.35)}
+  .tbtn:active{background:rgba(216,184,120,.3)}
+  #tAtk{right:26px;bottom:34px;width:88px;height:88px;font-size:15px;border-color:rgba(200,72,60,.5)}
+  #tDash{right:124px;bottom:26px;width:62px;height:62px;font-size:11px}
+  #tJump{right:34px;bottom:132px;width:62px;height:62px;font-size:11px}
+  #tParry{right:124px;bottom:100px;width:56px;height:56px;font-size:10px}
+  #tQ{left:26px;bottom:158px;width:52px;height:52px;font-size:12px;border-color:rgba(127,184,164,.45)}
+  #tE{left:88px;bottom:170px;width:46px;height:46px;font-size:12px;border-color:rgba(127,184,164,.45)}
+
+  @media (max-width:820px){
+    #stat{left:12px;top:10px;min-width:190px;padding:9px 12px}
+    #stat .name{font-size:15px}
+    #quest{right:12px;top:10px;width:180px;padding:8px 11px}
+    #quest .obj{font-size:11px}
+    #perf{display:none}
+    #keys{display:none}
+    #glbBtn{right:12px;bottom:12px;font-size:9.5px;padding:6px 10px}
+    #glbPanel{right:12px;bottom:50px;width:236px}
+    #compass{width:60vw;top:8px}
+    #bossWrap{top:52px}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+<div id="grain"></div>
+<div id="hurtFx"></div>
+<div id="flash"></div>
+
+<div id="hud">
+  <div id="stat" class="panel">
+    <div class="who">
+      <span class="name">무명</span>
+      <span class="rank">검객</span>
+      <span class="lv">LV.<b id="lvNum">1</b></span>
+    </div>
+    <div class="bar"><i id="hpFill"></i><i class="ghost" id="hpGhost"></i><span class="lbl">기</span></div>
+    <div class="bar"><i id="stFill"></i><span class="lbl">력</span></div>
+    <div class="nums"><span id="hpTxt">100 / 100</span><span id="stTxt">100</span></div>
+  </div>
+
+  <div id="compass"><div id="compassTrack"></div><div id="compassNeedle"></div></div>
+
+  <div id="bossWrap">
+    <div id="bossName">제단의 수호신</div>
+    <div id="bossBar"><div id="bossFill"></div></div>
+  </div>
+
+  <div id="quest" class="panel">
+    <div class="region" id="regionName">시작 사원</div>
+    <div class="obj" id="objText">타락한 수호자를 찾아 처치하라</div>
+    <div class="prog"><div class="pip" id="pipWrap"><i></i><i></i><i></i></div><span class="cnt" id="objCnt">0 / 3</span></div>
+  </div>
+
+  <div id="perf"><b id="fps">60</b> FPS · <b id="calls">0</b> DC · <b id="tris">0</b> TRIS</div>
+
+  <div id="keys">
+    <div class="ttl">조작</div>
+    <div class="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 <kbd>SHIFT</kbd> 질주 · 공중 대시</div>
+    <div class="row"><kbd>SPACE</kbd> 경공 도약 <kbd>LMB</kbd> 3연 검격</div>
+    <div class="row"><kbd>RMB</kbd> 패링 <kbd>Q</kbd> 태극 검진 <kbd>E</kbd> 뇌명 참</div>
+    <div class="row"><kbd>H</kbd> 도움말 <kbd>M</kbd> 소리 <kbd>G</kbd> GLB 슬롯</div>
+  </div>
+
+  <div id="glbBtn"><span class="dot"></span>TRIPO GLB</div>
+  <div id="glbPanel" class="panel">
+    <h4>Tripo GLB 불러오기</h4>
+    <p>Tripo에서 뽑은 .glb / .gltf를 끌어다 놓거나 눌러서 선택하세요. 리깅·애니메이션이 있으면 자동으로 재생됩니다.</p>
+    <div id="dropZone">여기에 GLB 파일을 놓기</div>
+    <div id="glbRow">
+      <button id="glbSample">샘플(meshopt)</button>
+      <button id="glbReset">기본 검객</button>
+    </div>
+    <div id="glbStatus"></div>
+    <input type="file" id="glbFile" accept=".glb,.gltf" hidden />
+  </div>
+
+  <div id="toast"><div class="t1"></div><div class="t2"></div></div>
+  <div id="dmgLayer"></div>
+  <div id="barLayer"></div>
+
+  <div id="touch">
+    <div id="stick"><div id="stickKnob"></div></div>
+    <div class="tbtn" id="tAtk">검</div>
+    <div class="tbtn" id="tDash">질주</div>
+    <div class="tbtn" id="tJump">경공</div>
+    <div class="tbtn" id="tParry">패링</div>
+    <div class="tbtn" id="tQ">태극</div>
+    <div class="tbtn" id="tE">뇌명</div>
+  </div>
+</div>
+
+<div id="title">
+  <div class="inner">
+    <div class="seal"></div>
+    <h1>검 연</h1>
+    <div class="sub">잊 혀 진  제 단</div>
+    <div class="rule"></div>
+    <div class="desc">
+      무너진 사원에서 깨어난 검객이여.<br />
+      대나무 숲과 고대 유적을 지나, 봉인된 제단의 수호신을 베어라.
+    </div>
+    <button id="startBtn" disabled>들 어 가 기</button>
+    <div class="ctrl">
+      <span><b>WASD</b> 이동</span><span><b>Shift</b> 질주/공중대시</span><span><b>Space</b> 경공</span>
+      <span><b>좌클릭</b> 검격</span><span><b>우클릭</b> 패링</span><span><b>Q/E</b> 무공</span>
+      <span><b>마우스</b> 시점</span>
+    </div>
+  </div>
+  <div class="credit">Three.js r187 · WebGL2 · 절차적 생성 · 사운드 실시간 합성</div>
+  <div id="load"><div id="loadFill"></div></div>
+</div>
+
+<div id="endScreen">
+  <div class="box">
+    <h2 id="endTitle">제 압</h2>
+    <p id="endSub">검객이 쓰러졌다</p>
+    <div id="endStats">
+      <div><b id="stKills">0</b>처치</div>
+      <div><b id="stTime">0:00</b>생존</div>
+      <div><b id="stCombo">0</b>최대 연격</div>
+    </div>
+    <button id="retryBtn">다 시 서 기</button>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
+  }
+}
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
