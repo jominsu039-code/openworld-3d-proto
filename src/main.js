@@ -330,15 +330,27 @@ function tick() {
   }
   hud.updateCompass(cameraRig.yaw, player.pos, game.objective, enemies.bossUnsealed ? { x: ALTAR.x, z: ALTAR.z } : null);
 
-  // 계측
+  // 계측 (raw 시간 기준 실제 FPS)
   game.frames++;
   game.fpsT += raw;
-  if (game.fpsT > 0.4) {
+  if (game.fpsT > 0.5) {
     game.fps = game.frames / game.fpsT;
     game.frames = 0;
     game.fpsT = 0;
     const info = renderer.info.render;
     hud.perf(game.fps, info.calls, info.triangles);
+    // 자동 화질 조정 — 느린 기기에서 해상도·조명을 낮춘다
+    if (!game.lowQ && game.playTime > 4) {
+      game.slowCount = game.fps < 32 ? (game.slowCount || 0) + 1 : 0;
+      if (game.slowCount >= 3) {
+        game.lowQ = true;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1) * 0.85);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        for (const l of world.lights.points) l.visible = false;
+        scene.fog.density = 0.0030;
+        console.info('[quality] lowered for', game.fps.toFixed(1), 'fps');
+      }
+    }
   }
 
   renderer.render(scene, camera);

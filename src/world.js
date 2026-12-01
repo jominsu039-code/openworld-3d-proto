@@ -135,18 +135,19 @@ function texOf(canvas, repeat = 1) {
 }
 
 export const TEX = {};
+export const POINT_LIGHTS = [];
 
 function makeTextures() {
   {
     // 사원 바닥 석판 (줄눈 + 얼룩 + 이끼)
     const c = canvasOf(256), g = c.getContext('2d');
-    g.fillStyle = '#5f584c'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#9b9284'; g.fillRect(0, 0, 256, 256);
     const rnd = mulberry32(8081);
-    const N = 4, S = 256 / N;
+    const N = 2, S = 256 / N;
     for (let yy = 0; yy < N; yy++) {
       for (let xx = 0; xx < N; xx++) {
-        const inset = 3;
-        const tint = 152 + rnd() * 42;
+        const inset = 4;
+        const tint = 196 + rnd() * 34;
         g.fillStyle = `rgb(${Math.round(tint)},${Math.round(tint * 0.975)},${Math.round(tint * 0.9)})`;
         g.fillRect(xx * S + inset, yy * S + inset, S - inset * 2, S - inset * 2);
         for (let k = 0; k < 30; k++) {
@@ -162,7 +163,7 @@ function makeTextures() {
         }
       }
     }
-    TEX.paving = texOf(c, 9);
+    TEX.paving = texOf(c, 7);
     TEX.paving.colorSpace = THREE.SRGBColorSpace;
   }
   {
@@ -277,8 +278,8 @@ function makeTextures() {
         const moss = Math.max(0, fbm(x * 0.014 + 13, y * 0.014 + 5, 3) * 1.6);
         const base = 186 + n * 30;
         const i = (y * 256 + x) * 4;
-        img.data[i] = clamp(base - moss * 26, 110, 240);
-        img.data[i + 1] = clamp(base + moss * 14, 110, 240);
+        img.data[i] = clamp(base - moss * 16, 110, 240);
+        img.data[i + 1] = clamp(base + moss * 8, 110, 240);
         img.data[i + 2] = clamp(base - moss * 40, 100, 235);
         img.data[i + 3] = 255;
       }
@@ -633,16 +634,12 @@ function buildTemple(scene) {
   const floor2 = cyl(16.4, 17.0, 0.28, 64, MAT.pavingWarm, 0, baseY + 0.50, 0);
   g.add(floor2);
   // 중앙 문양
-  const motifMat = new THREE.MeshStandardMaterial({ color: 0x7d7263, roughness: 0.8 });
-  const motif = new THREE.Mesh(new THREE.RingGeometry(7.2, 7.9, 72), motifMat);
+  const motifMat = new THREE.MeshStandardMaterial({ color: 0x8a8171, roughness: 0.85 });
+  const motif = new THREE.Mesh(new THREE.RingGeometry(8.4, 8.85, 4, 1, Math.PI / 4), motifMat);
   motif.rotation.x = -Math.PI / 2;
   motif.position.set(0, TEMPLE_FLOOR + 0.012, 0);
   motif.receiveShadow = true;
   g.add(motif);
-  const motif2 = new THREE.Mesh(new THREE.RingGeometry(4.0, 4.16, 64), motifMat);
-  motif2.rotation.x = -Math.PI / 2;
-  motif2.position.set(0, TEMPLE_FLOOR + 0.012, 0);
-  g.add(motif2);
 
   // 계단 (남쪽)
   for (let i = 0; i < 5; i++) {
@@ -799,10 +796,12 @@ function buildTemple(scene) {
   const shrineLight = new THREE.PointLight(0xffa757, 22, 26, 1.8);
   shrineLight.position.set(0, TEMPLE_FLOOR + 3.2, -6.4);
   g.add(shrineLight);
+  POINT_LIGHTS.push(shrineLight);
   for (const [x, z] of [[8.5, -16], [-8.5, -16]]) {
     const fl = new THREE.PointLight(0xff8a3a, 9, 14, 2);
     fl.position.set(x, groundHeight(x, z) + 1.6, z);
     g.add(fl);
+    POINT_LIGHTS.push(fl);
   }
 
   mergeStatic(g);
@@ -1264,6 +1263,7 @@ export class World {
     scene.fog = new THREE.FogExp2(0xd3c3a6, 0.0023);
 
     const lights = buildSky(scene);
+  lights.points = POINT_LIGHTS;
     this.lights = lights;
     this.sky = lights.sky;
     this.sun = lights.sun;

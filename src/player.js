@@ -1033,13 +1033,13 @@ export class CameraRig {
   }
 
   updateTitle(dt, center) {
-    this.orbitT += dt * 0.075;
-    const r = 34;
-    const a = this.orbitT + 0.5;
-    this._desired.set(center.x + Math.sin(a) * r, center.y + 13 + Math.sin(this.orbitT * 0.9) * 2.5, center.z + Math.cos(a) * r);
-    this.pos.lerp(this._desired, 1 - Math.exp(-1.6 * dt));
+    this.orbitT += dt * 0.06;
+    const r = 47;
+    const a = this.orbitT + 0.6;
+    this._desired.set(center.x + Math.sin(a) * r, center.y + 17 + Math.sin(this.orbitT * 0.8) * 2.5, center.z + Math.cos(a) * r);
+    this.pos.lerp(this._desired, 1 - Math.exp(-1.4 * dt));
     this.camera.position.copy(this.pos);
-    this.camera.lookAt(center.x, center.y + 9, center.z);
+    this.camera.lookAt(center.x, center.y + 7.5, center.z);
     if (this.camera.fov !== 52) { this.camera.fov = 52; this.camera.updateProjectionMatrix(); }
   }
 

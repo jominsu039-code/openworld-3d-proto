@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { groundHeight, heightAt } from './world.js';
+import { groundHeight, heightAt, TEX } from './world.js';
 
 /* ═══════════════════════════════════════════════════════════════
    적 — 타락한 수호자 · 그림자 창병 · 제단의 수호신
@@ -125,8 +125,8 @@ function makeGuardian() {
   const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.62, 8, 1, true), M.clothRed);
   skirt.position.y = -0.32; skirt.material.side = THREE.DoubleSide; hips.add(skirt);
   // 가슴 발광 코어
-  const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: null, color: 0xff4a2a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
-  core.position.set(0, 0.4, 0.34); core.scale.setScalar(1.1);
+  const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xff4a2a, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }));
+  core.position.set(0, 0.42, 0.36); core.scale.setScalar(0.95);
   torso.add(core);
   return { root, body, hips, torso, head, armR, armL, legR, legL, sword, core, skirt };
 }

@@ -1,0 +1,102 @@
+{
+  "url": "http://127.0.0.1:8765/",
+  "loadMs": 5387,
+  "timing": {
+    "build": 979,
+    "firstRender": 815
+  },
+  "setup": {
+    "enemy": {
+      "x": 30.8,
+      "z": 26.8,
+      "hp": 95
+    },
+    "name": "타락한 수호자"
+  },
+  "swings": [
+    {
+      "state": "idle",
+      "combo": 0,
+      "enemyHp": 95
+    },
+    {
+      "state": "attack",
+      "combo": 1,
+      "enemyHp": 78
+    },
+    {
+      "state": "attack",
+      "combo": 1,
+      "enemyHp": 78
+    },
+    {
+      "state": "attack",
+      "combo": 1,
+      "enemyHp": 78
+    }
+  ],
+  "unseal": {
+    "killed": 3,
+    "bossUnsealed": true
+  },
+  "boss": {
+    "mode": "playing",
+    "hp": 120,
+    "stamina": 72,
+    "state": "skill_e",
+    "pos": {
+      "x": 0,
+      "y": 16,
+      "z": -118
+    },
+    "kills": 3,
+    "guardians": 3,
+    "bossAlive": true,
+    "bossUnsealed": true,
+    "enemies": 6,
+    "calls": 214,
+    "triangles": 191030,
+    "fps": 25.9,
+    "playTime": 1.7,
+    "combo": 2,
+    "glb": null
+  },
+  "glb": {
+    "status": ""
+  },
+  "perf": {
+    "fps": 0.7,
+    "calls": 191,
+    "triangles": 234256,
+    "geometries": 215,
+    "textures": 12
+  },
+  "final": {
+    "mode": "playing",
+    "hp": 120,
+    "stamina": 83,
+    "state": "idle",
+    "pos": {
+      "x": 0,
+      "y": 16,
+      "z": -118
+    },
+    "kills": 3,
+    "guardians": 3,
+    "bossAlive": true,
+    "bossUnsealed": true,
+    "enemies": 6,
+    "calls": 191,
+    "triangles": 234256,
+    "fps": 23,
+    "playTime": 2.2,
+    "combo": 2,
+    "glb": null
+  },
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (File not found)"
+  ],
+  "consoleSample": [
+    "error: Failed to load resource: the server responded with a status of 404 (File not found)"
+  ]
+}
