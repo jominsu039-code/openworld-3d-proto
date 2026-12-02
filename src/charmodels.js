@@ -24,7 +24,7 @@ const DEFS = {
   },
   guardian: {
     url: 'assets/models/foe_guardian.glb',
-    height: 2.15, tint: 0x9aa4ae, eye: 0xff6a2a, shade: 0.86,
+    height: 2.15, tint: 0x9aa4ae, eye: 0xff6a2a, shade: 0.86, eyeI: 0.85,
     weapon: 'dao',
     map: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Slice_Horizontal', hit: 'Hit_A', death: 'Death_A', block: 'Block', jumpIdle: 'Jump_Idle' },
   },
@@ -36,7 +36,7 @@ const DEFS = {
   },
   boss: {
     url: 'assets/models/foe_guardian.glb',
-    height: 3.7, tint: 0x8a7368, eye: 0xff2a18, shade: 0.84,
+    height: 3.7, tint: 0x8a7368, eye: 0xff2a18, shade: 0.84, eyeI: 1.3,
     weapon: 'greatsword', crown: true,
     map: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Slice_Horizontal', hit: 'Hit_A', death: 'Death_A' },
   },
@@ -403,7 +403,7 @@ export class CharacterKit {
         if (m.color) m.color.lerp(new THREE.Color(p.def.tint), 0.22).multiplyScalar(shade);
         if (m.emissive && /glow/i.test(m.name || '')) {
           m.emissive = new THREE.Color(p.def.eye);
-          m.emissiveIntensity = 2.4;
+          m.emissiveIntensity = p.def.eyeI ?? 0.9;
         }
         m.shadowSide = THREE.FrontSide;
       }
@@ -413,6 +413,17 @@ export class CharacterKit {
     });
     const mixer = new THREE.AnimationMixer(cloned);
     const ch = new Character(this, kind, p.def, root, mixer, p.clips);
+    ch.mats = [];
+    cloned.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+        if (!m.userData.baseEmissive && m.emissive) {
+          m.userData.baseEmissive = m.emissive.clone();
+          m.userData.baseEI = m.emissiveIntensity ?? 1;
+        }
+        if (!ch.mats.includes(m)) ch.mats.push(m);
+      }
+    });
     if (p.def.weapon) ch.attachWeapon(p.def.weapon);
     if (p.def.crown) ch.attachCrown();
     root.scale.setScalar(1);

@@ -874,6 +874,23 @@ export class Enemy {
     }
     this._lastState = this.state;
     c.update(dt);
+
+    // 피격 섬광 — 인스턴스 재질의 발광만 잠깐 올린다
+    if (this.hitFlash > 0 && c.mats) {
+      const f = this.hitFlash;
+      for (const m of c.mats) {
+        const base = m.userData.baseEmissive;
+        if (!base) continue;
+        m.emissive.copy(base).lerp(new THREE.Color(0xff4a2a), f * 0.38);
+        m.emissiveIntensity = (m.userData.baseEI || 0) + f * 0.55;
+      }
+    } else if (this._flashOff !== true && c.mats) {
+      for (const m of c.mats) {
+        if (m.userData.baseEmissive) { m.emissive.copy(m.userData.baseEmissive); m.emissiveIntensity = m.userData.baseEI || 0; }
+      }
+      this._flashOff = true;
+    }
+    if (this.hitFlash > 0) this._flashOff = false;
   }
 
   dispose() {
