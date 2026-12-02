@@ -11,8 +11,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const DEFS = {
   hero: {
     url: 'assets/models/hero_swordsman.glb',
-    height: 1.8, tint: 0xb9c2cf, eye: 0xbfe0ff, headScale: 0.82,
-    hide: ['1H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield'],
+    height: 1.8, tint: 0xaab6c6, eye: 0xbfe0ff, headScale: 0.82, shade: 0.78,
+    hide: ['1H_Sword', '1H_Sword_Offhand', 'Badge_Shield', 'Rectangle_Shield', 'Round_Shield', 'Spike_Shield', 'Knight_Cape'],
     weapon: null,          // 모델 내장 2H 검 사용
     map: {
       idle: '2H_Melee_Idle', run: 'Running_A', walk: 'Walking_A',
@@ -24,7 +24,7 @@ const DEFS = {
   },
   guardian: {
     url: 'assets/models/foe_guardian.glb',
-    height: 2.15, tint: 0x9aa4ae, eye: 0xff6a2a,
+    height: 2.15, tint: 0x9aa4ae, eye: 0xff6a2a, shade: 0.86,
     weapon: 'dao',
     map: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Slice_Horizontal', hit: 'Hit_A', death: 'Death_A', block: 'Block', jumpIdle: 'Jump_Idle' },
   },
@@ -36,7 +36,7 @@ const DEFS = {
   },
   boss: {
     url: 'assets/models/foe_guardian.glb',
-    height: 3.7, tint: 0x8a7368, eye: 0xff2a18,
+    height: 3.7, tint: 0x8a7368, eye: 0xff2a18, shade: 0.84,
     weapon: 'greatsword', crown: true,
     map: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Slice_Horizontal', hit: 'Hit_A', death: 'Death_A' },
   },
@@ -396,8 +396,9 @@ export class CharacterKit {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       o.material = Array.isArray(o.material) ? mats.map((m) => m.clone()) : mats[0].clone();
       const mm = Array.isArray(o.material) ? o.material : [o.material];
+      const shade = p.def.shade ?? 1;
       for (const m of mm) {
-        if (m.color) m.color.multiplyScalar(1).lerp(new THREE.Color(p.def.tint), 0.34);
+        if (m.color) m.color.lerp(new THREE.Color(p.def.tint), 0.22).multiplyScalar(shade);
         if (m.emissive && /glow/i.test(m.name || '')) {
           m.emissive = new THREE.Color(p.def.eye);
           m.emissiveIntensity = 2.4;
