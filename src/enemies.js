@@ -899,7 +899,8 @@ export class Enemy {
     this.mgr.scene.remove(this.tele);
     this.mgr.scene.remove(this.teleRune);
     if (this.char) {
-      // 스킨 메쉬 지오메트리는 프로토타입 공유 — 재질만 정리
+      // 스킨 메쉬 지오메트리는 프로토타입 공유 — 재질만 정리하고 믹서 정지
+      if (this.char.mixer) this.char.mixer.stopAllAction();
       this.root.traverse((o) => { if (o.isMesh && o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); } });
     } else {
       this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } });
