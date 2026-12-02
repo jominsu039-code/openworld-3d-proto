@@ -1,13 +1,16 @@
 # 검연 · 잊혀진 제단 (Gumyeon — The Forgotten Altar)
 
-> **v4.0** — 캐릭터·적·스킬·배경 총체적 리뉴얼
-> · 검객: 회전체(라테) 곡면 인체 · 넓은 도포 소매 · 흐르는 자락/머리끈 · 삿갓 금장 · 발광 검기
-> · 적: 곡면 갑주 · 다층 견갑 · 흉갑 문장 · 찢어진 망토 · 회전 룬 링 + 무기 충전 전조
-> · 스킬: 다층 커브드 검기 궤적 · 황금 패링 파동 · 태극 룬진/지면 균열 · 3D 굵은 뇌격
-> · 배경: 수묵 4겹 원경 산맥 + 산허리 운해 + 달·성운·층운 · 바람에 나는 낙엽/반딧불/먼지
+> **v5.0** — 캐릭터·적을 **실물 리깅 GLB 모델**로 전면 교체
+> · 검객: KayKit Adventurers **Knight** (CC0) — 20개 클립, 2H 검격 3단 콤보·패링·도약·사망
+> · 적: KayKit Skeletons **Warrior / Rogue** (CC0) — 검·창 소품, 예비동작→타격→경직→사망 모션 동기화
+> · 보스 「제단의 수호신」: Skeleton Warrior 1.72배 + 철왕관 + 대검 + 붉은 눈광
+> · 스킨 파츠 병합으로 캐릭터당 2~4 드로우콜, 미사용 클립 제거로 GLB 0.8~1.2MB
+> · v4.0의 수묵 배경·3연 검격·패링·태극 검진·뇌명 참 VFX는 그대로 유지
 
 브라우저에서 바로 즐기는 **3D 오픈월드 무협 액션 프로토타입**.
-빌드 도구·외부 에셋 없이 순수 ES 모듈 + 절차적 생성으로 동작합니다.
+빌드 도구 없이 순수 ES 모듈로 동작하며, 캐릭터만 로컬 GLB(CC0)를 읽는다.
+
+- 캐릭터 출처·라이선스: `ASSETS_LICENSE.md` (전부 CC0 1.0, 로컬 저장·핫링크 없음)
 
 - **엔진**: Three.js **r187 (0.187.0)**, WebGL2 (`WebGLRenderer`), ACES 톤매핑 · PCF 그림자 · 안개
 - **배포**: GitHub Pages (정적 호스팅, 서버 불필요)
@@ -57,7 +60,9 @@ Tripo v3에서 뽑은 GLB를 그대로 넣으면 됩니다. 권장: 텍스처 �
 index.html            화면 · HUD · 타이틀
 src/main.js           부트스트랩 · 게임 루프 · 퀘스트
 src/world.js          지형/하늘/구조물/인스턴스 배치/물/대기
-src/player.js         절차적 검객 모델 · 3C 컨트롤러 · 프레임 데이터 전투 · 카메라
+src/player.js         3C 컨트롤러 · 프레임 데이터 전투 · 카메라 · GLB 검객 애니메이션 연결
+src/charmodels.js     GLB 로드/복제 · 스킨 병합 · AnimationMixer 상태 매핑 · 무기 소품
+tools/trim_glb.py     GLB 클립 트리밍·재패킹 도구
 src/enemies.js        3종 적 모델 · AI 상태 머신
 src/fx.js             검기 아크 · 궤적 · 스파크 · 충격파 · 낙뢰 (파티클 풀)
 src/hud.js            HUD · 나침반 · 데미지 숫자 · 체력바
@@ -67,14 +72,27 @@ vendor/three/         three r187 + addons (MIT)
 models/               샘플 meshopt GLB
 ```
 
-## 성능 (v4.0 실측)
+## 캐릭터 파이프라인 (v5.0)
+
+1. KayKit CC0 GLB를 `assets/models/`에 로컬 저장 (핫링크 없음)
+2. `tools/trim_glb.py`로 사용 클립만 남기고 BIN 재패킹 (3.6~4.9MB → 0.8~1.2MB)
+3. `CharacterKit.load()` — GLTFLoader → 고아 IK 관절 편입 → 스킨 파츠 병합 → 틴트
+4. `CharacterKit.create()` — `SkeletonUtils.clone`로 본·스키닝 복제, 인스턴스별 재질
+5. `AnimationMixer` — 상태 머신(idle/walk/run/attack1~3/block/hit/death/dodge)에 클립을 매핑하고
+   공격은 `클립길이 ÷ (선딜+판정+후딜)`로 재생 속도를 맞춰 판정 타이밍과 동기화
+6. 검궤적·검기 파티클은 모델의 `2H_Sword` 노드를 기준점으로 삼아 따라간다
+
+## 성능 (v5.0 실측)
 
 - 인스턴싱: 나무·대나무·바위·풀 26,000+ 인스턴스를 구역별 `InstancedMesh`로 배치
 - 정적 구조물은 재질별로 지오메트리 병합 → 드로우콜 절감
-- 캐릭터·적은 관절 그룹 단위 병합 + 재질 팔레트 공유(검객 18종, 적 9종)
-- 텍스처는 전부 캔버스 절차 생성(≤512px) → 네트워크 에셋 0
-- 단일 프레임(후처리 포함) 실측 — SwiftShader 1024×576: 사원 245 · 일주문 258 · 연못 273 · 캐릭터 클로즈업 236 드로우콜, 콘솔 에러 0
+- 캐릭터·적: 스킨 파츠를 재질 단위로 병합 → 캐릭터당 2~4 드로우콜 (검객 4 · 수호자 8 · 창병 7)
+- 배경 텍스처는 캔버스 절차 생성(≤512px), 캐릭터는 GLB 내장 아틀라스(1024px, 14~17KB)
+- 단일 프레임(후처리 포함) 실측 — SwiftShader 1366×768: 사원 광장 165~172 · 전투 112 · 보스 211 드로우콜, 콘솔 에러 0
+- 최초 로드: GLB 2.8MB (3D 모델) / 부팅 8~12초(SwiftShader 기준, GPU 브라우저는 더 빠름)
 
 ## 라이선스
 
-코드: MIT. three.js r187 © three.js authors (MIT, `vendor/three/LICENSE`).
+- 코드: MIT
+- three.js r187 © three.js authors — MIT (`vendor/three/LICENSE`)
+- 캐릭터·적 GLB: KayKit (Kay Lousberg) **CC0 1.0** — `ASSETS_LICENSE.md` 참고

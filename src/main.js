@@ -9,9 +9,10 @@ import { Input } from './input.js';
 import { GlbSlot } from './glb.js';
 import { Post } from './post.js';
 import { loadAssets } from './pbr.js';
+import { CharacterKit } from './charmodels.js';
 
 /* ═══════════════════════════════════════════════════════════════
-   검연 · 잊혀진 제단 — 오픈월드 3D 액션 (v4.0)
+   검연 · 잊혀진 제단 — 오픈월드 3D 액션 (v5.0)
    Three.js r187 / WebGL2 / 절차적 생성 + CC0 PBR · 블룸 후처리
    ═══════════════════════════════════════════════════════════════ */
 
@@ -43,7 +44,7 @@ const audio = new AudioKit();
 const hud = new HUD(audio);
 hud.setReady(false);
 
-let world, fx, cameraRig, player, enemies, glb, input, post;
+let world, fx, cameraRig, player, enemies, glb, input, post, chars;
 const ctx = {
   enemies: null, fx: null, hud, audio, world: null, camera: null,
   onHit: null, onParry: null, onDeath: null,
@@ -350,8 +351,22 @@ async function boot() {
   const startBtn = document.getElementById('startBtn');
   startBtn.textContent = '불 러 오 는 중';
   await loadAssets((p) => {
-    if (loadFill) loadFill.style.width = `${Math.round(8 + p * 78)}%`;
+    if (loadFill) loadFill.style.width = `${Math.round(8 + p * 58)}%`;
   });
+
+  /* 실물 GLB 캐릭터 — 검객 · 수호자 · 창병 · 보스 */
+  chars = new CharacterKit();
+  const loadTip = document.querySelector('#loadBox .loadTip') || document.querySelector('.loadTip');
+  try {
+    await chars.load((p) => {
+      if (loadFill) loadFill.style.width = `${Math.round(66 + p * 26)}%`;
+      if (loadTip) loadTip.textContent = `실물 모델 불러오는 중 ${Math.round(p * 100)}%`;
+    });
+  } catch (err) {
+    console.error('[chars] GLB 로드 실패 — 절차적 모델로 대체', err);
+    chars = null;
+  }
+  ctx.chars = chars;
 
   world = new World(scene, renderer);
   ctx.world = world;
@@ -361,7 +376,7 @@ async function boot() {
   ctx.camera = cameraRig;
 
   player = new Player({ scene, world, fx, hud, camera: cameraRig, audio, ctx });
-  enemies = new EnemyManager({ scene, world, fx, hud, audio, player });
+  enemies = new EnemyManager({ scene, world, fx, hud, audio, player, chars });
   ctx.enemies = enemies;
   enemies.spawnAll();
   wireGame();
@@ -387,7 +402,7 @@ async function boot() {
   });
 }
 
-window.__BUILD_TAG__ = 'v4.0-live';
+window.__BUILD_TAG__ = 'v5.0-live';
 boot();
 
 /* ── 검증용 디버그 훅 ─────────────────────────────────── */

@@ -661,6 +661,90 @@ export class Player {
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this.spawn = new THREE.Vector3(0, 0, 18);
+
+    /* ── 실물 GLB 검객 ─────────────────────────────── */
+    this.charKit = ctx.chars || null;
+    this.char = null;
+    this.charState = '';
+    this.animT = 0;
+    if (this.charKit && this.charKit.ready) this.mountCharacter();
+  }
+
+  mountCharacter() {
+    if (this.char || !this.charKit) return;
+    const ch = this.charKit.create('hero');
+    if (!ch) return;
+    this.char = ch;
+    this.modelRoot.add(ch.root);
+    // 절차적 몸체만 숨긴다 — 루트를 끄면 그 아래 modelRoot까지 사라진다
+    this.rig.body.visible = false;
+    // 모델에 내장된 두 손 검을 검신 기준점으로 사용
+    const sword = ch.node('2H_Sword');
+    if (sword) {
+      sword.userData.bladeLength = 1.28;
+      ch.modelSword = sword;
+      ch.weapon = sword;      // 검궤적 기준점
+    }
+    ch.play('idle', { fade: 0, restart: true });
+    this.charState = 'idle';
+  }
+
+  /* 상태 → 클립 매핑 */
+  charClipFor() {
+    const st = this.state;
+    if (st === 'dead') return 'death';
+    if (st === 'attack') return ['attack1', 'attack2', 'attack3'][this.attack?.index ?? 0];
+    if (st === 'skill_q') return 'attack3';
+    if (st === 'skill_e') return 'cast';
+    if (st === 'parry') return 'block';
+    if (st === 'hurt') return 'hit';
+    if (st === 'dash') return 'dodge';
+    if (st === 'jump') return 'jumpStart';
+    if (st === 'fall') return 'jumpIdle';
+    if (st === 'sprint') return 'run';
+    if (st === 'move') return this.speed > 3.2 ? 'run' : 'walk';
+    return 'idle';
+  }
+
+  updateCharacterAnim(dt) {
+    const c = this.char;
+    if (!c) return;
+    const name = this.charClipFor();
+    const st = this.state;
+    let rate = 1;
+    let once = false;
+    let dur = 0;
+
+    if (st === 'attack' && this.attack) {
+      const d = this.attack.data;
+      dur = d.startup + d.active + d.recover;
+      const cd = c.clipOf(name) ? c.clipOf(name).duration : dur;
+      rate = cd / Math.max(0.2, dur);
+      once = true;
+    } else if (st === 'skill_q') {
+      dur = 0.75; once = true;
+      const cd = c.clipOf(name)?.duration ?? dur;
+      rate = cd / dur;
+    } else if (st === 'skill_e') {
+      dur = 0.9; once = true;
+      const cd = c.clipOf(name)?.duration ?? dur;
+      rate = cd / dur;
+    } else if (st === 'hurt') { once = true; rate = 1.9; }
+    else if (st === 'dash') { once = true; rate = 1.7; }
+    else if (st === 'jump') { once = true; rate = 1.45; }
+    else if (st === 'dead') { once = true; rate = 0.8; }
+    else if (st === 'move' || st === 'sprint') {
+      rate = clamp(this.speed / (st === 'sprint' ? 6.2 : 3.2), 0.55, 1.75);
+    }
+
+    if (name !== this.charState || this.animForce) {
+      c.play(name, { fade: st === 'dead' ? 0.12 : 0.1, once, timeScale: rate, restart: true, clamp: once });
+      this.charState = name;
+      this.animForce = false;
+    } else if (c.actionOf(name)) {
+      c.actionOf(name).timeScale = rate;
+    }
+    c.update(dt);
   }
 
   reset() {
@@ -682,6 +766,12 @@ export class Player {
     this.yaw = Math.PI;
     this.rig.root.visible = true;
     if (this.glb) this.setModel(null);
+    if (this.char) {
+      this.char.root.visible = true;
+      this.char.play('idle', { fade: 0.1, restart: true });
+      this.charState = 'idle';
+      this.rig.body.visible = false;
+    }
     this.hud.setLevel(1);
     this.hud.setHP(this.hp, this.hpMax);
     this.hud.setStamina(this.stamina, this.staminaMax);
@@ -697,11 +787,13 @@ export class Player {
       this.glb = null;
       this.modelRoot.clear();
       this.rig.root.visible = true;
+      if (this.char) { this.modelRoot.add(this.char.root); this.char.root.visible = true; this.rig.body.visible = false; }
       if (this.mixer) { this.mixer.stopAllAction(); this.mixer = null; }
       return;
     }
     this.modelRoot.clear();
-    this.rig.root.visible = false;
+    this.rig.body.visible = false;
+    if (this.char) this.char.root.visible = false;
     const obj = object;
     const box3 = new THREE.Box3().setFromObject(obj);
     const size = new THREE.Vector3(); box3.getSize(size);
@@ -739,10 +831,18 @@ export class Player {
   }
 
   bladePosition(out = new THREE.Vector3()) {
+    if (this.char && this.char.modelSword) {
+      this.char.modelSword.updateWorldMatrix(true, false);
+      out.setFromMatrixPosition(this.char.modelSword.matrixWorld);
+      return out;
+    }
     this.rig.sword.localToWorld(out.set(0, 0.2, 0));
     return out;
   }
   bladeTipPosition(out = new THREE.Vector3()) {
+    if (this.char) {
+      if (this.char.bladePoints(this._v1, out)) return out;
+    }
     this.rig.sword.localToWorld(out.set(0, 1.2, 0));
     return out;
   }
@@ -793,6 +893,7 @@ export class Player {
     this.state = 'hurt';
     this.stateT = 0;
     this.attack = null;
+    this.animForce = true;
   }
 
   heal(n) {
@@ -831,8 +932,9 @@ export class Player {
       this.stateT += dt;
       this.yaw += dt * 0.05;
       this.root.rotation.y = this.yaw;
-      this.applyPose(this.targetDead(this.stateT), 6, dt);
+      if (!this.char) this.applyPose(this.targetDead(this.stateT), 6, dt);
       if (this.mixer) this.mixer.update(dt);
+      this.updateCharacterAnim(dt);
       return;
     }
     this.stateT += dt;
@@ -997,9 +1099,11 @@ export class Player {
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
 
-    const target = this.targetPose(dt, input);
+    const target = this.char ? null : this.targetPose(dt, input);
     const stiff = this.state === 'attack' ? 26 : this.state === 'dash' ? 18 : 12;
-    this.applyPose(target, stiff, dt);
+    if (target) this.applyPose(target, stiff, dt);
+
+    this.updateCharacterAnim(dt);
 
     if (this.mixer) {
       const wantRun = this.speed > 1.2 && this.onGround;
@@ -1020,6 +1124,7 @@ export class Player {
   }
 
   startAttack(index) {
+    this.animForce = true;
     const data = ATTACKS[index];
     this.attack = { index, t: 0, data, hitDone: false };
     this.state = 'attack';
@@ -1106,6 +1211,7 @@ export class Player {
   }
 
   startDash(dir) {
+    this.animForce = true;
     this.state = 'dash';
     this.stateT = 0;
     this.dashDir = dir.clone();
@@ -1298,9 +1404,9 @@ export class CameraRig {
     this.camera = camera;
     this.dom = dom;
     this.yaw = 0;
-    this.pitch = 0.16;
-    this.dist = 6.2;
-    this.targetDist = 6.2;
+    this.pitch = 0.13;
+    this.dist = 5.2;
+    this.targetDist = 5.2;
     this.pos = new THREE.Vector3(0, 12, 30);
     this.lookTarget = new THREE.Vector3();
     this.shakeAmt = 0;
@@ -1310,8 +1416,8 @@ export class CameraRig {
     this._v = new THREE.Vector3();
     this._desired = new THREE.Vector3();
     this._target = new THREE.Vector3();
-    this.fovBase = 62;
-    this.fov = 62;
+    this.fovBase = 56;
+    this.fov = 56;
     this.mode = 'follow';
     this.orbitT = 0;
   }

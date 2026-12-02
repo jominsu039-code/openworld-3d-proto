@@ -763,17 +763,21 @@ export class Enemy {
     this.phase2 = false;
     this.engaged = false;
 
-    const built = type === 'boss' ? makeBoss() : type === 'spear' ? makeSpear() : makeGuardian();
+    const built = this.mgr.chars ? this.mountGlb() : (type === 'boss' ? makeBoss() : type === 'spear' ? makeSpear() : makeGuardian());
     this.rig = built;
     this.root = built.root;
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
     // 적은 발밑 블롭 그림자를 쓰므로 실시간 그림자 캐스터에서 제외 (드로우콜 절감)
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-    // 원거리 LOD — 정지 자세를 구운 프록시 (재질 수만큼만 드로우)
-    this.farProxy = bakeMerged(this.root, { castShadow: false });
-    this.farProxy.visible = false;
-    this.root.add(this.farProxy);
+    // 원거리 LOD — GLB 캐릭터는 메쉬가 스킨 공유이므로 프록시를 만들지 않는다
+    if (!this.char) {
+      this.farProxy = bakeMerged(this.root, { castShadow: false });
+      this.farProxy.visible = false;
+      this.root.add(this.farProxy);
+    } else {
+      this.farProxy = null;
+    }
     this.farMode = false;
     manager.scene.add(this.root);
 
@@ -813,11 +817,63 @@ export class Enemy {
     this.chargeGlow.scale.setScalar(0.01);
     this.chargeGlow.position.set(0, this.isBoss ? 1.75 : 1.42, 0);
     this.chargeGlow.userData.noMerge = true;
-    if (built.sword) built.sword.add(this.chargeGlow);
+    if (built.sword) {
+      // GLB 무기는 손 소켓 로컬 좌표라 검끝 위치로 옮긴다
+      if (this.char) this.chargeGlow.position.set(0, (built.sword.userData.bladeLength || 1.1) * 0.86, 0);
+      built.sword.add(this.chargeGlow);
+    }
 
     this.barPos = new THREE.Vector3();
     this._v = new THREE.Vector3();
     this._dir = new THREE.Vector3();
+  }
+
+  /* ── 실물 GLB 적 장착 ─────────────────────────────── */
+  mountGlb() {
+    const kind = this.type === 'boss' ? 'boss' : this.type === 'spear' ? 'spearman' : 'guardian';
+    const ch = this.mgr.chars.create(kind);
+    this.char = ch;
+    this.animKey = '';
+    const body = new THREE.Group();
+    body.add(ch.root);
+    const root = new THREE.Group();
+    root.add(body);
+    ch.play('idle', { fade: 0, restart: true });
+    return { root, body, core: null, sword: ch.weapon || null, char: ch };
+  }
+
+  animateChar(dt, moveSpeed) {
+    const c = this.char;
+    const moving = moveSpeed > 0.25;
+    const spd = moveSpeed / Math.max(0.1, this.cfg.chaseSpeed);
+    let name = 'idle';
+    let rate = 1;
+    let once = false;
+    let fade = 0.16;
+
+    if (!this.alive) { name = 'death'; once = true; rate = 0.9; fade = 0.08; }
+    else if (this.stagger > 0) { name = 'hit'; once = true; rate = 1.5; fade = 0.06; }
+    else if (this.state === 'windup' || this.state === 'strike') {
+      name = 'attack';
+      const total = this.cfg.windup + this.cfg.active + this.cfg.recover;
+      const cd = c.clipOf(name) ? c.clipOf(name).duration : total;
+      rate = cd / Math.max(0.35, total);
+      once = true;
+      fade = 0.1;
+    } else if (moving) {
+      name = spd > 0.62 ? 'run' : 'walk';
+      rate = clamp(moveSpeed / (spd > 0.62 ? 4.2 : 1.6), 0.6, 1.8);
+    }
+    if (this.phase2 && this.alive && !once) rate *= 1.18;
+
+    if (name !== this.animKey || (once && this.state === 'windup' && this._lastState !== 'windup')) {
+      c.play(name, { fade, once, timeScale: rate, restart: true, clamp: once });
+      this.animKey = name;
+    } else if (c.actionOf(name)) {
+      c.actionOf(name).timeScale = rate;
+    }
+    this._lastState = this.state;
+    c.update(dt);
   }
 
   dispose() {
@@ -825,7 +881,12 @@ export class Enemy {
     this.mgr.scene.remove(this.shadow);
     this.mgr.scene.remove(this.tele);
     this.mgr.scene.remove(this.teleRune);
-    this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } });
+    if (this.char) {
+      // 스킨 메쉬 지오메트리는 프로토타입 공유 — 재질만 정리
+      this.root.traverse((o) => { if (o.isMesh && o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); } });
+    } else {
+      this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } });
+    }
     this.teleRune.geometry.dispose();
     this.teleRune.material.dispose();
     this.tele.geometry.dispose();
@@ -881,8 +942,15 @@ export class Enemy {
     if (!this.alive) {
       this.deadT += dt;
       const p = clamp(this.deadT / 2.4, 0, 1);
-      this.root.rotation.x = -Math.min(1.3, this.deadT * 2.2);
-      this.root.position.y = this.pos.y - p * 0.8;
+      if (!this.char) {
+        this.root.rotation.x = -Math.min(1.3, this.deadT * 2.2);
+        this.root.position.y = this.pos.y - p * 0.8;
+      } else {
+        this.root.position.y = this.pos.y;
+        this.root.position.x = this.pos.x;
+        this.root.position.z = this.pos.z;
+        this.animateChar(dt, 0);
+      }
       this.root.traverse((o) => {
         if (o.isMesh && o.material && o.material.transparent !== undefined) {
           if (!o.material.__cloned) { o.material = o.material.clone(); o.material.__cloned = true; }
@@ -908,9 +976,14 @@ export class Enemy {
     const wantFar = dist > 36 && this.state !== 'windup' && this.state !== 'strike';
     if (wantFar !== this.farMode) {
       this.farMode = wantFar;
-      this.rig.body.visible = !wantFar;
-      this.farProxy.visible = wantFar;
-      if (this.rig.core) this.rig.core.visible = !wantFar;
+      if (this.char) {
+        // 근접 LOD — 애니메이션 갱신만 멈추고 모델은 유지
+        this.rig.body.visible = true;
+      } else {
+        this.rig.body.visible = !wantFar;
+        this.farProxy.visible = wantFar;
+        if (this.rig.core) this.rig.core.visible = !wantFar;
+      }
     }
     const inAggro = dist < cfg.aggro && player.alive;
     if (inAggro) this.engaged = true;
@@ -1043,12 +1116,14 @@ export class Enemy {
     this.tele.position.set(this.pos.x, this.pos.y + 0.06, this.pos.z);
 
     if (!this.farMode) this.animate(dt, moveSpeed);
+    else if (this.char) this.char.update(dt * 0.35);
 
     this.barPos.set(this.pos.x, this.pos.y + cfg.height + 0.45, this.pos.z);
     this.viewDist = dist;
   }
 
   animate(dt, moveSpeed) {
+    if (this.char) { this.animateChar(dt, moveSpeed); return; }
     const R = this.rig;
     const spd = moveSpeed / this.cfg.chaseSpeed;
     const moving = moveSpeed > 0.2;
@@ -1125,13 +1200,14 @@ export class Enemy {
 
 /* ═══════════════════════════════════════════════════════ */
 export class EnemyManager {
-  constructor({ scene, world, fx, hud, audio, player }) {
+  constructor({ scene, world, fx, hud, audio, player, chars }) {
     this.scene = scene;
     this.world = world;
     this.fx = fx;
     this.hud = hud;
     this.audio = audio;
     this.player = player;
+    this.chars = chars || null;
     this.list = [];
     this.time = 0;
     this.guardianKills = 0;
