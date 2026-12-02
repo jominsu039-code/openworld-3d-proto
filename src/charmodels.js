@@ -245,8 +245,10 @@ export class Character {
   attachWeapon(kind) {
     if (!this.hand) return null;
     const w = buildWeapon(kind || this.def.weapon);
-    // 손 소켓 기준 — 검신이 위로 뻗도록 회전
-    w.rotation.set(-Math.PI / 2, 0, 0);
+    // 손 소켓 기준 — 무기별로 검신 방향을 맞춘다
+    const rot = { dao: [Math.PI / 2, 0, 0], greatsword: [-Math.PI / 2, 0, 0], spear: [-Math.PI / 2, 0, 0], katana: [-Math.PI / 2, 0, 0], dagger: [-Math.PI / 2, 0, 0] };
+    const r = rot[kind || this.def.weapon] || [-Math.PI / 2, 0, 0];
+    w.rotation.set(r[0], r[1], r[2]);
     w.position.set(0, 0, 0.02);
     this.hand.add(w);
     this.weapon = w;
